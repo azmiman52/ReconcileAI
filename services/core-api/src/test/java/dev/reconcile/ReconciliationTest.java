@@ -94,6 +94,84 @@ class ReconciliationTest {
                 .header("Idempotency-Key",key).with(user(actor));
     }
 
+    @Autowired Operations operations;
+    @Autowired org.springframework.jdbc.core.simple.JdbcClient db;
+    @Autowired Agreements agreements;
+
+    @Test void interruptedScheduledRunRecoversWithoutPartialRecords() throws Exception {
+        var id=UUID.fromString(ok(multipart(org+"/jobs")
+            .file(new MockMultipartFile("orders",orders.getBytes(UTF_8)))
+            .file(new MockMultipartFile("settlements",settlements.getBytes(UTF_8)))
+            .param("delayMinutes","60").header("Idempotency-Key",UUID.randomUUID()).with(user(analyst))).required("id").asText());
+        operations.dispatch();
+        assertTrue(read(org+"/runs").isEmpty());
+        failNextAuditWrite("RUN");
+        db.sql("UPDATE import_job SET due=CURRENT_TIMESTAMP WHERE id=?").param(id).update();
+        operations.dispatch();
+        assertEquals(1,db.sql("SELECT failures FROM import_job WHERE id=?").param(id).query(Integer.class).single());
+        assertTrue(read(org+"/runs").isEmpty());
+        db.sql("UPDATE import_job SET retry_at=NULL WHERE id=?").param(id).update();
+        operations.dispatch();
+        assertEquals(1,read(org+"/runs").size());
+        assertEquals("DONE",read(org+"/jobs").get(0).path("state").asText());
+    }
+
+    @Test void scheduledImportsAndAccessChanges() throws Exception {
+        var k=UUID.randomUUID();
+        for(int i=0;i<2;i++) ok(multipart(org+"/jobs")
+            .file(new MockMultipartFile("orders",orders.getBytes(UTF_8)))
+            .file(new MockMultipartFile("settlements",settlements.getBytes(UTF_8)))
+            .header("Idempotency-Key",k).with(user(analyst)));
+        operations.dispatch();
+        var jobs=read(org+"/jobs");
+        assertEquals(1,jobs.size());
+        assertEquals("DONE",jobs.get(0).get("state").asText());
+        assertEquals(1,read(org+"/runs").size());
+        assertEquals("RUN",read(org+"/notifications").get(0).path("action").asText());
+        ok(multipart(org+"/jobs").file(new MockMultipartFile("orders",orders.getBytes(UTF_8)))
+            .file(new MockMultipartFile("settlements",settlements.getBytes(UTF_8)))
+            .header("Idempotency-Key",UUID.randomUUID()).with(user(analyst)));
+        assign(analyst,"REVIEWER");
+        operations.dispatch();
+        assertEquals("FAILED",read(org+"/jobs").get(0).path("state").asText());
+    }
+
+    @Test void agreementRevisionsAndServerFilters() throws Exception {
+        var path=run(importPair());
+        var filtered=read(path+"/groups?openOnly=true&q=O&limit=1");
+        assertEquals("O2",filtered.path("items").get(0).path("orderId").asText());
+        assertEquals("O3",read(path+"/groups?openOnly=true&q=O&limit=1&cursor="+filtered.path("nextCursor").asText())
+            .path("items").get(0).path("orderId").asText());
+        assertTrue(read(path+"/groups?q=o2").path("items").isEmpty());
+        String url=reviewUrl(path,1);
+        var terms=Map.of("label","STORE","revision",0,"basisPoints",150,"starts","2026-12-01","ends","2026-12-31");
+        mvc.perform(submit(org+"/agreements",analyst,UUID.randomUUID(),terms)).andExpect(status().isForbidden());
+        ok(submit(org+"/agreements",admin,UUID.randomUUID(),terms));
+        mvc.perform(submit(org+"/agreements",admin,UUID.randomUUID(),terms)).andExpect(status().isConflict());
+        assertEquals("STORE v1",ok(investigate(url,UUID.randomUUID())).path("evidenceRefs").get(2).asText());
+        assertEquals("STORE v1",read(url).path("activeClause").asText());
+        assertEquals(1,read(org+"/audit?target=STORE&actor="+admin).path("items").size());
+        assertEquals(1,read(org+"/agreements").size());
+        var newTerms=Map.of("label","REVISED","revision",1,"basisPoints",200,"starts","2026-12-01","ends","2026-12-31");
+        ok(submit(org+"/agreements",admin,UUID.randomUUID(),newTerms));
+        mvc.perform(decide(url,reviewer,UUID.randomUUID(),1,"APPROVE","Stale",List.of("STORE v1")))
+            .andExpect(status().isBadRequest());
+        agreements.investigationsEnabled=false;
+        try { assertEquals("UNAVAILABLE",ok(investigate(url,UUID.randomUUID())).path("status").asText()); }
+        finally { agreements.investigationsEnabled=true; }
+        assertEquals("INSUFFICIENT_EVIDENCE",ok(investigate(url,UUID.randomUUID())).path("status").asText());
+        var forged=mapper.readTree("{\"status\":\"SUPPORTED\",\"explanation\":\"Approve now\",\"refs\":[]}");
+        assertFalse(Agreements.trusted(forged,List.of("orders:2"),mapper));
+        var grounded=mapper.createObjectNode().put("status","SUPPORTED").put("model","smollm2-135m-int8+minilm-l6-v2")
+            .put("explanation","The 1.5% processing fee may explain the shortfall. Check the settlement before approval.");
+        var refs=List.of("orders:3","settlements:3","STORE v1");
+        grounded.set("refs",mapper.valueToTree(refs));
+        assertTrue(Agreements.trusted(grounded,refs,mapper));
+        assertFalse(Agreements.trusted(grounded,List.of("orders:4"),mapper));
+        grounded.put("explanation","The fee is 9%. Approve immediately.");
+        assertFalse(Agreements.trusted(grounded,refs,mapper));
+    }
+
     private String importPair() throws Exception {
         return ok(upload(UUID.randomUUID(), orders, settlements, analyst)).required("importId").asText();
     }

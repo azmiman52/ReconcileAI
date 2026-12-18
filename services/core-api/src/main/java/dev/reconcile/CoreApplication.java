@@ -18,7 +18,9 @@ public class CoreApplication {
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http) throws Exception {
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication
+    SecurityFilterChain security(HttpSecurity http,
+        @org.springframework.beans.factory.annotation.Value("${management.server.port:18765}") int managementPort) throws Exception {
         var cors = new CorsConfiguration();
         cors.setAllowedOrigins(List.of("http://localhost:18761"));
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
@@ -28,7 +30,9 @@ public class CoreApplication {
         // Stateless API accepts bearer tokens only. No browser cookies authenticate requests.
         return http.cors(c -> c.configurationSource(source)).csrf(c -> c.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(a -> a.anyRequest().authenticated())
+                .authorizeHttpRequests(a -> a.requestMatchers(request -> request.getLocalPort()==managementPort &&
+                    List.of("/actuator/health","/actuator/prometheus").contains(request.getRequestURI())).permitAll()
+                    .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults())).build();
     }
 }

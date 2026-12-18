@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Pure v1 reconciliation. All input rows must belong to the same validated pair. */
@@ -23,7 +24,17 @@ final class Matching {
     private static final Pattern DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
 
     record Row(String file, int record, String orderId, String settlementId,
-               String amountIdr, String date, String ref) {}
+               String amountIdr, String date, String ref, String currency, String originalAmount, String rate, String kind) {
+        Row {
+            if(currency==null) currency="IDR";
+            if(originalAmount==null) originalAmount=amountIdr;
+            if(rate==null) rate="1";
+            if(kind==null) kind=file.equals("orders")?"ORDER":"SALE";
+        }
+        Row(String file,int record,String orderId,String settlementId,String amountIdr,String date,String ref) {
+            this(file,record,orderId,settlementId,amountIdr,date,ref,"IDR",amountIdr,"1",null);
+        }
+    }
     record Group(String orderId, String expectedIdr, String receivedIdr,
                  String differenceIdr, String classification, List<Row> sources) {}
 
@@ -67,21 +78,46 @@ final class Matching {
                 throw new Invalid(file, record, "record", "Invalid UTF-8");
             }
             start = end + 1;
+            if (record==1 && line.contains("idr_rate")) {
+                columns = file.equals("orders")
+                    ? List.of("order_id","amount","currency","idr_rate","date")
+                    : List.of("settlement_id","order_id","amount","currency","idr_rate","kind","date");
+            }
             List<String> fields = decodeFields(file, record, line, columns);
             if (record == 1) {
                 if (!fields.equals(columns)) throw new Invalid(file, 1, "header", "Expected " + String.join(",", columns));
                 continue;
             }
-            int offset = columns.size() - ORDERS.size();
+            int offset = file.equals("orders") ? 0 : 1;
             String settlement = offset == 1 ? fields.getFirst() : null;
             String order = fields.get(offset);
             if (settlement != null && !ID.matcher(settlement).matches())
                 throw new Invalid(file, record, "settlement_id", "Invalid settlement ID");
             if (!ID.matcher(order).matches()) throw new Invalid(file, record, "order_id", "Invalid order ID");
-            String amount = amount(file, record, fields.get(offset + 1));
             String date = fields.getLast();
             if (!validDate(date)) throw new Invalid(file, record, "date", "Expected a valid YYYY-MM-DD date");
-            rows.add(new Row(file, record, order, settlement, amount, date, file + ":" + record));
+            if (columns.size()>4) {
+                String raw=fields.get(offset+1), currency=fields.get(offset+2), rate=fields.get(offset+3);
+                String kind=offset==0?"ORDER":fields.get(5);
+                if (!Set.of("IDR","USD","EUR","GBP","MYR","SGD").contains(currency))
+                    throw new Invalid(file,record,"currency","Unsupported currency");
+                if (offset==1 && !Set.of("SALE","PART","REFUND").contains(kind))
+                    throw new Invalid(file,record,"kind","Expected SALE, PART or REFUND");
+                if (!raw.matches("[0-9]{1,12}([.][0-9]{1,2})?") || !rate.matches("[0-9]{1,8}([.][0-9]{1,6})?"))
+                    throw new Invalid(file,record,"amount","Expected decimal amount and IDR conversion rate");
+                var fx=new java.math.BigDecimal(rate);
+                if (currency.equals("IDR") && (fx.compareTo(java.math.BigDecimal.ONE)!=0 || raw.contains(".")))
+                    throw new Invalid(file,record,"idr_rate","IDR requires whole rupiah and rate one");
+                long converted;
+                try { converted=new java.math.BigDecimal(raw).multiply(fx).longValueExact(); }
+                catch (ArithmeticException e) { throw new Invalid(file,record,"amount","Expected exact whole IDR"); }
+                amount(file,record,Long.toString(converted));
+                rows.add(new Row(file,record,order,settlement,Long.toString(kind.equals("REFUND")?-converted:converted),
+                    date,file+":"+record,currency,raw,rate,kind));
+            } else {
+                String amount = amount(file, record, fields.get(offset + 1));
+                rows.add(new Row(file, record, order, settlement, amount, date, file + ":" + record));
+            }
         }
         if (rows.isEmpty()) throw new Invalid(file, 2, "record", "At least one data row required");
         return List.copyOf(rows);
@@ -158,10 +194,15 @@ final class Matching {
                     collision |= settlementCounts.get(row.settlementId()) > 1;
                 }
             }
+            boolean split=settlements>1 && sources.stream().filter(r->r.settlementId()!=null)
+                .allMatch(r->"PART".equals(r.kind()));
+            boolean refund=sources.stream().anyMatch(r->"REFUND".equals(r.kind()));
             String classification;
-            if (collision || orders > 1 || settlements > 1) classification = "AMBIGUOUS";
+            if (collision || orders > 1 || (settlements > 1 && !split && !refund)) classification = "AMBIGUOUS";
+            else if (refund) classification = "REFUND_REVIEW";
             else if (orders == 0) classification = "MISSING_ORDER";
             else if (settlements == 0) classification = "MISSING_SETTLEMENT";
+            else if (received<expected && sources.stream().anyMatch(r->"PART".equals(r.kind()))) classification = "PARTIAL";
             else if (expected == received) classification = "MATCHED";
             else classification = "AMOUNT_MISMATCH";
             result.add(new Group(key, Long.toString(expected), Long.toString(received),

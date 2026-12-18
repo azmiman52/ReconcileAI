@@ -8,6 +8,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -28,8 +29,14 @@ public class ReconciliationController {
     private final ObjectMapper json;
     private final LedgerEvents events;
     private final Evidence evidence;
+    private final AutomationCache cache;
+    private final Agreements agreements;
+    private final org.springframework.transaction.support.TransactionTemplate tx;
 
-    ReconciliationController(JdbcClient db, JdbcTemplate batch, ObjectMapper json, LedgerEvents events, Evidence evidence) {
+    ReconciliationController(JdbcClient db, JdbcTemplate batch, ObjectMapper json, LedgerEvents events, Evidence evidence,
+            AutomationCache cache, Agreements agreements, org.springframework.transaction.support.TransactionTemplate tx) {
+        this.tx=tx;
+        this.cache=cache; this.agreements=agreements;
         this.db=db; this.batch=batch; this.json=json; this.events=events; this.evidence=evidence;
     }
 
@@ -37,8 +44,10 @@ public class ReconciliationController {
         return new ResponseStatusException(HttpStatus.valueOf(code));
     }
 
-    private String authorize(UUID org, Jwt jwt, String role) {
-        String actor=WorkspaceController.actor(jwt);
+    String authorize(UUID org, Jwt jwt, String role) {
+        return checkRole(org,WorkspaceController.actor(jwt),role);
+    }
+    String checkRole(UUID org,String actor,String role) {
         // Mutations share the membership writer's organization lock. Check permission after acquiring it.
         if (role!=null) db.sql("SELECT id FROM organization WHERE id=? FOR UPDATE")
             .param(org).query(UUID.class).optional().orElseThrow(()->error(404));
@@ -62,7 +71,7 @@ public class ReconciliationController {
     }
 
     record Receipt(String digest,String response) {}
-    private JsonNode once(UUID org,String actor,String operation,UUID key,Object input,Supplier<Object> work) {
+    private JsonNode replay(UUID org,String actor,String operation,UUID key,Object input) {
         String digest=hash(encode(input).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         var prior=db.sql("SELECT digest,response FROM replay WHERE org=? AND actor=? AND operation=? AND request_key=?")
             .params(org,actor,operation,key).query(Receipt.class).optional();
@@ -70,6 +79,12 @@ public class ReconciliationController {
             if (!prior.get().digest.equals(digest)) throw error(409);
             return decode(prior.get().response,JsonNode.class);
         }
+        return null;
+    }
+    JsonNode once(UUID org,String actor,String operation,UUID key,Object input,Supplier<Object> work) {
+        var previous=replay(org,actor,operation,key,input);
+        if(previous!=null) return previous;
+        String digest=hash(encode(input).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         var result=work.get();
         db.sql("INSERT INTO replay VALUES(?,?,?,?,?,?)").params(org,actor,operation,key,digest,encode(result)).update();
         return json.valueToTree(result);
@@ -89,13 +104,16 @@ public class ReconciliationController {
         var actor=authorize(org,jwt,"ANALYST");
         byte[] left=orders==null?new byte[0]:orders.getBytes();
         byte[] right=settlements==null?new byte[0]:settlements.getBytes();
+        return importFiles(org,actor,key,left,right);
+    }
+    JsonNode importFiles(UUID org,String actor,UUID key,byte[] left,byte[] right) {
         String digest=hash(left)+":"+hash(right);
         return once(org,actor,"IMPORT",key,digest,()->{
             var existing=db.sql("SELECT id AS import_id,order_count,settlement_count FROM file_pair WHERE org=? AND digest=?")
                 .params(org,digest).query(Pair.class).optional();
             if (existing.isPresent()) return existing.get();
-            var a=Matching.parse("orders",left);
-            var b=Matching.parse("settlements",right);
+            var a=Matching.parse("orders",InputFiles.decode("orders",left));
+            var b=Matching.parse("settlements",InputFiles.decode("settlements",right));
             UUID id=UUID.randomUUID();
             db.sql("INSERT INTO file_pair VALUES(?,?,?,?,?)").params(org,id,digest,a.size(),b.size()).update();
             var values=new ArrayList<Object[]>();
@@ -110,7 +128,7 @@ public class ReconciliationController {
     record Pair(UUID importId,int orderCount,int settlementCount) {}
     record Start(UUID importId) {}
     record Run(UUID runId,UUID importId,String status,String ruleVersion) {}
-    static final String RUNS="SELECT id AS run_id,pair AS import_id,'COMPLETED' AS status,'v1' AS rule_version FROM reconciliation WHERE org=?";
+    static final String RUNS="SELECT id AS run_id,pair AS import_id,'COMPLETED' AS status,rules AS rule_version FROM reconciliation WHERE org=?";
 
     @GetMapping("/runs")
     public List<Run> runs(@PathVariable UUID org,@AuthenticationPrincipal Jwt jwt) {
@@ -119,6 +137,9 @@ public class ReconciliationController {
     }
 
     private List<Matching.Row> rows(UUID org,UUID pair,String orderId) {
+        return cache.rows(org,pair,orderId,()->uncachedRows(org,pair,orderId));
+    }
+    private List<Matching.Row> uncachedRows(UUID org,UUID pair,String orderId) {
         var sql=db.sql("SELECT facts FROM source_record WHERE org=? AND pair=?"+
             (orderId==null?"":" AND order_id=?")+" ORDER BY seq").params(org,pair);
         if (orderId!=null) sql=sql.param(orderId);
@@ -129,6 +150,9 @@ public class ReconciliationController {
     public JsonNode start(@PathVariable UUID org,@AuthenticationPrincipal Jwt jwt,
             @RequestHeader("Idempotency-Key") UUID key,@RequestBody Start input) {
         String actor=authorize(org,jwt,"ANALYST");
+        return execute(org,actor,key,input);
+    }
+    JsonNode execute(UUID org,String actor,UUID key,Start input) {
         UUID pair=input.importId;
         if (pair==null) throw error(400);
         return once(org,actor,"RUN",key,input,()->{
@@ -155,7 +179,8 @@ public class ReconciliationController {
             UUID event=UUID.randomUUID();
             var envelope=new Reporting.Event(event,org,id,Reporting.TYPE,Instant.now(),groups.size(),matched);
             db.sql("INSERT INTO delivery(id,org,run_id,envelope) VALUES(?,?,?,?)").params(event,org,id,encode(envelope)).update();
-            var run=new Run(id,pair,"COMPLETED","v1");
+            db.sql("UPDATE reconciliation SET rules='v2' WHERE org=? AND id=?").params(org,id).update();
+            var run=new Run(id,pair,"COMPLETED","v2");
             events.append(org,actor,"RUN",id.toString(),encode(run));
             return run;
         });
@@ -181,15 +206,20 @@ public class ReconciliationController {
     @GetMapping("/runs/{run}/groups")
     @Transactional(isolation=Isolation.REPEATABLE_READ,readOnly=true)
     public Object groups(@PathVariable UUID org,@PathVariable UUID run,@AuthenticationPrincipal Jwt jwt,
-            @RequestParam(defaultValue="0") int cursor,@RequestParam(defaultValue="50") int limit) {
+            @RequestParam(defaultValue="0") int cursor,@RequestParam(defaultValue="50") int limit,
+            @RequestParam(defaultValue="") String q,@RequestParam(defaultValue="false") boolean openOnly) {
         authorize(org,jwt,null);
         bounds(cursor,limit);
         var s=summary(org,run);
-        var items=db.sql(ITEMS+" AND run_id=? AND position_no>=? ORDER BY position_no LIMIT ?")
-            .params(org,run,cursor,limit).query(Item.class).list();
+        if (q.length()>64) throw error(400);
+        var matches=db.sql(ITEMS+" AND run_id=? AND position_no>=? AND POSITION(? IN order_id)>0"+
+            (openOnly?" AND state='OPEN'":"")+" ORDER BY position_no LIMIT ?")
+            .params(org,run,cursor,q,limit+1).query(Item.class).list();
+        var items=matches.stream().limit(limit).toList();
         var page=json.createObjectNode();
         page.set("items",json.valueToTree(items));
-        if (cursor<s.total-items.size()) page.put("nextCursor",String.valueOf(cursor+items.size()));
+        if (matches.size()>limit) page.put("nextCursor",db.sql("SELECT position_no FROM result_group WHERE org=? AND run_id=? AND order_id=?")
+            .params(org,run,matches.get(limit).orderId).query(Integer.class).single().toString());
         else page.putNull("nextCursor");
         return page.put("expectedIdr",""+s.expected).put("receivedIdr",""+s.received)
             .put("differenceIdr",""+(s.expected-s.received)).put("matched",s.matched).put("total",s.total).put("open",s.remaining);
@@ -217,9 +247,27 @@ public class ReconciliationController {
         var i=item(org,id);
         com.fasterxml.jackson.databind.node.ObjectNode result=json.valueToTree(i);
         result.set("sources",json.valueToTree(sources(org,i)));
+        result.put("activeClause",activeClause(org));
+        if (i.classification.startsWith("MISSING_")) {
+            var candidates=db.sql("""
+                SELECT b.order_id FROM result_group a JOIN result_group b ON a.org=b.org AND a.run_id=b.run_id
+                WHERE a.org=? AND a.case_id=? AND b.classification=? AND a.expected+a.received=b.expected+b.received
+                ORDER BY b.position_no
+                """).params(org,id,i.classification.equals("MISSING_ORDER")?"MISSING_SETTLEMENT":"MISSING_ORDER")
+                .query(String.class).list();
+            result.set("suggestions",json.valueToTree(candidates.stream().filter(c->near(i.orderId,c)).limit(5).toList()));
+        }
         result.set("decisions",json.valueToTree(history(org,id,false)));
         result.set("investigations",json.valueToTree(history(org,id,true)));
         return result;
+    }
+    // Suggest one edit or a case difference for manual review only.
+    static boolean near(String a,String b) {
+        if(a.length()>b.length()) return near(b,a);
+        if(b.length()-a.length()>1) return false;
+        int i=0;
+        while(i<a.length() && Character.toUpperCase(a.charAt(i))==Character.toUpperCase(b.charAt(i))) i++;
+        return i==a.length() || a.substring(i+(a.length()==b.length()?1:0)).equalsIgnoreCase(b.substring(i+1));
     }
     private Item active(UUID org,UUID id,int version) {
         var i=item(org,id);
@@ -227,23 +275,41 @@ public class ReconciliationController {
         return i;
     }
     record Investigate(int version) {}
+    record InvestigationInput(JsonNode replay,Item item,List<Matching.Row> sources,Optional<Agreements.Terms> terms) {}
+    @Transactional(propagation=Propagation.NOT_SUPPORTED)
     @PostMapping("/cases/{id}/investigations")
     public JsonNode investigate(@PathVariable UUID org,@PathVariable UUID id,@AuthenticationPrincipal Jwt jwt,
             @RequestHeader("Idempotency-Key") UUID key,@RequestBody Investigate request) {
-        var actor=authorize(org,jwt,"ANALYST");
-        return once(org,actor,"INVESTIGATE/"+id,key,request,()->{
+        String operation="INVESTIGATE/"+id;
+        var input=tx.execute(t->{
+            String actor=authorize(org,jwt,"ANALYST");
+            var prior=replay(org,actor,operation,key,request);
+            if(prior!=null) return new InvestigationInput(prior,null,List.of(),Optional.empty());
             var i=active(org,id,request.version);
-            long start=System.nanoTime();
-            var finding="AMOUNT_MISMATCH".equals(i.classification)?evidence.investigate(org,sources(org,i)):
-                new Evidence.Finding("INSUFFICIENT_EVIDENCE","Resolve missing or ambiguous records first.",List.of());
-            var response=Map.of("investigationId",UUID.randomUUID(),"version",request.version,
-                "status",finding.status(),"summary",finding.summary(),"evidenceRefs",finding.evidenceRefs(),
-                "engine",finding.engine(),"confidence",finding.confidence(),"elapsedMicros",(System.nanoTime()-start)/1000);
-            events.append(org,actor,"INVESTIGATE",id.toString(),encode(response));
-            return response;
+            return new InvestigationInput(null,i,sources(org,i),agreements.current(org));
+        });
+        if(input.replay!=null) return input.replay;
+        // No organization lock or open JDBC transaction while the local model runs.
+        long start=System.nanoTime();
+        var finding="AMOUNT_MISMATCH".equals(input.item.classification)?agreements.investigate(org,input.sources,evidence):
+            new Evidence.Finding("INSUFFICIENT_EVIDENCE","Resolve missing or ambiguous records first.",List.of());
+        return tx.execute(t->{
+            String actor=authorize(org,jwt,"ANALYST");
+            return once(org,actor,operation,key,request,()->{
+                active(org,id,request.version);
+                if(!input.terms.equals(agreements.current(org))) throw error(409);
+                var response=Map.of("investigationId",UUID.randomUUID(),"version",request.version,
+                    "status",finding.status(),"summary",finding.summary(),"evidenceRefs",finding.evidenceRefs(),
+                    "engine",finding.engine(),"confidence",finding.confidence(),"elapsedMicros",(System.nanoTime()-start)/1000);
+                events.append(org,actor,"INVESTIGATE",id.toString(),encode(response));
+                return response;
+            });
         });
     }
 
+    private String activeClause(UUID org) {
+        return agreements.current(org).map(t->t.label()+" v"+t.revision()).orElse(Evidence.CLAUSE);
+    }
     record Decision(int version,String action,String reason,List<String> evidenceRefs) {}
     @PostMapping("/cases/{id}/decisions")
     public JsonNode decide(@PathVariable UUID org,@PathVariable UUID id,@AuthenticationPrincipal Jwt jwt,
@@ -255,8 +321,12 @@ public class ReconciliationController {
             if ((!approve && !"REJECT".equals(input.action)) || input.reason==null ||
                 input.reason.isBlank() || input.reason.length()>1000) throw error(400);
             var refs=sources(org,i).stream().map(Matching.Row::ref).collect(Collectors.toSet());
-            for (var past:history(org,id,true)) past.path("evidenceRefs").forEach(ref->refs.add(ref.asText()));
-            if (input.evidenceRefs!=null && !refs.containsAll(input.evidenceRefs)) throw error(400);
+            var allowed=new HashSet<>(refs);
+            String clause=activeClause(org);
+            for (var past:history(org,id,true)) past.path("evidenceRefs").forEach(ref->{
+                if(clause.equals(ref.asText())) allowed.add(clause);
+            });
+            if (input.evidenceRefs!=null && !allowed.containsAll(input.evidenceRefs)) throw error(400);
             String state=approve?"RESOLVED":"OPEN";
             int changed=db.sql("UPDATE result_group SET state=?,version=version+1 WHERE org=? AND case_id=? AND version=? AND state='OPEN'")
                 .params(state,org,id,i.version).update();
@@ -291,7 +361,8 @@ public class ReconciliationController {
     record Entry(UUID id,UUID org,String actor,String action,String target,OffsetDateTime at,String detail) {}
     @GetMapping("/audit")
     public Object audit(@PathVariable UUID org,@AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required=false) UUID cursor,@RequestParam(defaultValue="50") int limit) {
+            @RequestParam(required=false) UUID cursor,@RequestParam(defaultValue="50") int limit,
+            @RequestParam(defaultValue="") String actor,@RequestParam(defaultValue="") String target) {
         authorize(org,jwt,null);
         bounds(0,limit);
         String sql="""
@@ -302,10 +373,11 @@ public class ReconciliationController {
                 COALESCE(previous_role,'NONE') || ' -> ' || COALESCE(new_role,'NONE')
                 FROM membership_audit WHERE org_id=?
             )
-            SELECT * FROM timeline
+            SELECT * FROM timeline WHERE POSITION(? IN actor)>0 AND POSITION(? IN target)>0
             """;
-        if (cursor!=null) sql+=" WHERE EXISTS (SELECT 1 FROM timeline anchor WHERE anchor.id=? AND (timeline.occurred_at<anchor.occurred_at OR (timeline.occurred_at=anchor.occurred_at AND timeline.id<anchor.id)))";
-        var q=db.sql(sql+" ORDER BY occurred_at DESC,id DESC LIMIT ?").params(org,org);
+        if(actor.length()>255 || target.length()>255) throw error(400);
+        if (cursor!=null) sql+=" AND EXISTS (SELECT 1 FROM timeline anchor WHERE anchor.id=? AND (timeline.occurred_at<anchor.occurred_at OR (timeline.occurred_at=anchor.occurred_at AND timeline.id<anchor.id)))";
+        var q=db.sql(sql+" ORDER BY occurred_at DESC,id DESC LIMIT ?").params(org,org,actor,target);
         if (cursor!=null) q=q.param(cursor);
         var items=q.param(limit+1).query((r,n)->new Entry(r.getObject(1,UUID.class),org,r.getString(3),
             r.getString(4),r.getString(5),r.getObject(6,OffsetDateTime.class),r.getString(7))).list();
