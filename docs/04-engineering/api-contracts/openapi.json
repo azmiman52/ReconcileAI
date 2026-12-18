@@ -1,8 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "ReconcileAI foundation",
-    "version": "0.1.0"
+    "title": "ReconcileAI",
+    "version": "2.0.0",
+    "description": "Synthetic reconciliation demo. Amounts are decimal strings. Reuse an Idempotency-Key only for identical retries."
   },
   "servers": [
     {
@@ -17,7 +18,9 @@
   "paths": {
     "/me": {
       "post": {
-        "summary": "Register verified subject or return current account",
+        "operationId": "register",
+        "summary": "Register the verified subject or retrieve the existing account",
+        "description": "Access: Authenticated user.",
         "parameters": [],
         "responses": {
           "200": {
@@ -31,26 +34,22 @@
             }
           },
           "400": {
-            "description": "Invalid input"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Invalid or missing bearer token"
+            "$ref": "#/components/responses/Error401"
           },
-          "403": {
-            "description": "Role denied"
-          },
-          "404": {
-            "description": "Unknown or inaccessible resource"
-          },
-          "409": {
-            "description": "Creator protected or idempotency key conflict"
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
     },
     "/organizations": {
       "get": {
-        "summary": "List my organizations",
+        "operationId": "listOrganizations",
+        "summary": "List visible organizations",
+        "description": "Access: Authenticated user.",
         "parameters": [],
         "responses": {
           "200": {
@@ -67,24 +66,20 @@
             }
           },
           "400": {
-            "description": "Invalid input"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Invalid or missing bearer token"
+            "$ref": "#/components/responses/Error401"
           },
-          "403": {
-            "description": "Role denied"
-          },
-          "404": {
-            "description": "Unknown or inaccessible resource"
-          },
-          "409": {
-            "description": "Creator protected or idempotency key conflict"
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       },
       "post": {
-        "summary": "Create workspace with creator as ADMIN",
+        "operationId": "createOrganization",
+        "summary": "Create an organization and grant creator access",
+        "description": "Access: Registered user.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -108,19 +103,16 @@
             }
           },
           "400": {
-            "description": "Invalid input"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Invalid or missing bearer token"
-          },
-          "403": {
-            "description": "Role denied"
-          },
-          "404": {
-            "description": "Unknown or inaccessible resource"
+            "$ref": "#/components/responses/Error401"
           },
           "409": {
-            "description": "Creator protected or idempotency key conflict"
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         },
         "requestBody": {
@@ -137,7 +129,9 @@
     },
     "/organizations/{id}": {
       "get": {
-        "summary": "Get organization and my role",
+        "operationId": "organization",
+        "summary": "Inspect organization and caller role",
+        "description": "Access: Organization member.",
         "parameters": [
           {
             "name": "id",
@@ -161,26 +155,25 @@
             }
           },
           "400": {
-            "description": "Invalid input"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Invalid or missing bearer token"
-          },
-          "403": {
-            "description": "Role denied"
+            "$ref": "#/components/responses/Error401"
           },
           "404": {
-            "description": "Unknown or inaccessible resource"
+            "$ref": "#/components/responses/Error404"
           },
-          "409": {
-            "description": "Creator protected or idempotency key conflict"
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
     },
     "/organizations/{id}/members": {
       "get": {
-        "summary": "ADMIN lists members",
+        "operationId": "members",
+        "summary": "List memberships",
+        "description": "Access: ADMIN.",
         "parameters": [
           {
             "name": "id",
@@ -207,24 +200,26 @@
             }
           },
           "400": {
-            "description": "Invalid input"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Invalid or missing bearer token"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Role denied"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "description": "Unknown or inaccessible resource"
+            "$ref": "#/components/responses/Error404"
           },
-          "409": {
-            "description": "Creator protected or idempotency key conflict"
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       },
       "put": {
-        "summary": "ADMIN grants or replaces one registered member role",
+        "operationId": "grant",
+        "summary": "Grant or replace a non-creator role",
+        "description": "Access: ADMIN.",
         "parameters": [
           {
             "name": "id",
@@ -248,19 +243,22 @@
             }
           },
           "400": {
-            "description": "Invalid input"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Invalid or missing bearer token"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Role denied"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "description": "Unknown or inaccessible resource"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "description": "Creator protected or idempotency key conflict"
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         },
         "requestBody": {
@@ -277,7 +275,9 @@
     },
     "/organizations/{id}/members/{subject}": {
       "delete": {
-        "summary": "ADMIN revokes non-admin membership",
+        "operationId": "revoke",
+        "summary": "Revoke membership",
+        "description": "Access: ADMIN.",
         "parameters": [
           {
             "name": "id",
@@ -294,29 +294,924 @@
             "required": true,
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 255
+              "pattern": "^[A-Za-z0-9_-]{1,255}$"
             }
           }
         ],
         "responses": {
           "204": {
-            "description": "Success"
+            "description": "Grant removed or already absent"
           },
           "400": {
-            "description": "Invalid input"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Invalid or missing bearer token"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Role denied"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "description": "Unknown or inaccessible resource"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "description": "Creator protected or idempotency key conflict"
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/organizations/{org}/imports": {
+      "post": {
+        "operationId": "importPair",
+        "summary": "Validate and import an immutable file pair",
+        "description": "Access: ANALYST.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pair"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "description": "Invalid file or record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Validation"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Files"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organizations/{org}/runs": {
+      "post": {
+        "operationId": "start",
+        "summary": "Run matching or retrieve the previous result",
+        "description": "Access: ANALYST.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Start"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "runs",
+        "summary": "List completed runs newest first",
+        "description": "Access: Organization member.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Run"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/organizations/{org}/runs/{run}/groups": {
+      "get": {
+        "operationId": "groups",
+        "summary": "Browse matching groups with run-wide totals",
+        "description": "Access: Organization member.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Position returned in nextCursor."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "description": "Maximum page size."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "Case-sensitive order ID substring."
+          },
+          {
+            "name": "openOnly",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Only groups with open cases."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Groups"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/organizations/{org}/cases/{id}": {
+      "get": {
+        "operationId": "detail",
+        "summary": "Inspect evidence, history and applicable suggestions",
+        "description": "Access: Organization member.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Case"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/organizations/{org}/cases/{id}/investigations": {
+      "post": {
+        "operationId": "investigate",
+        "summary": "Investigate an open case without resolving it",
+        "description": "Access: ANALYST.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finding"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Investigation"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organizations/{org}/cases/{id}/decisions": {
+      "post": {
+        "operationId": "decide",
+        "summary": "Approve or reject an open case at the supplied version",
+        "description": "Access: REVIEWER.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Decision"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Review"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organizations/{org}/runs/{run}/export": {
+      "get": {
+        "operationId": "export",
+        "summary": "Download a CSV snapshot and record an audit event",
+        "description": "Access: Organization member.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One row per order reference.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/organizations/{org}/audit": {
+      "get": {
+        "operationId": "audit",
+        "summary": "Read events by descending timestamp and ID",
+        "description": "Access: Organization member.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Last event ID of the previous page."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "description": "Maximum page size."
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            },
+            "description": "Case-sensitive substring."
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            },
+            "description": "Case-sensitive substring."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Audit"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/organizations/{org}/agreements": {
+      "get": {
+        "operationId": "agreements",
+        "summary": "List custom agreement revisions newest first",
+        "description": "Access: Organization member.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Terms"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "updateAgreement",
+        "summary": "Append a new version of the fee terms",
+        "description": "Access: ADMIN.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Terms"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Terms"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organizations/{org}/jobs": {
+      "get": {
+        "operationId": "jobs",
+        "summary": "List up to 100 jobs by descending due date",
+        "description": "Access: Organization member.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Job"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "schedule",
+        "summary": "Queue an import and matching run, subject to validation at execution",
+        "description": "Access: ANALYST.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "delayMinutes",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10080,
+              "default": 0
+            },
+            "description": "Delay before the job becomes eligible."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Files"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organizations/{org}/notifications": {
+      "get": {
+        "operationId": "notifications",
+        "summary": "Read the 50 newest local notices",
+        "description": "Access: Organization member.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Notice"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -331,13 +1226,21 @@
       }
     },
     "schemas": {
+      "Account": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,255}$"
+          }
+        },
+        "required": [
+          "subject"
+        ],
+        "additionalProperties": false
+      },
       "Organization": {
         "type": "object",
-        "required": [
-          "id",
-          "name",
-          "role"
-        ],
         "properties": {
           "id": {
             "type": "string",
@@ -357,27 +1260,15 @@
             ]
           }
         },
-        "additionalProperties": false
-      },
-      "Account": {
-        "type": "object",
         "required": [
-          "subject"
+          "id",
+          "name",
+          "role"
         ],
-        "properties": {
-          "subject": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 255
-          }
-        },
         "additionalProperties": false
       },
       "Create": {
         "type": "object",
-        "required": [
-          "name"
-        ],
         "properties": {
           "name": {
             "type": "string",
@@ -385,19 +1276,17 @@
             "maxLength": 80
           }
         },
+        "required": [
+          "name"
+        ],
         "additionalProperties": false
       },
       "Member": {
         "type": "object",
-        "required": [
-          "subject",
-          "role"
-        ],
         "properties": {
           "subject": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 255
+            "pattern": "^[A-Za-z0-9_-]{1,255}$"
           },
           "role": {
             "type": "string",
@@ -408,19 +1297,18 @@
             ]
           }
         },
-        "additionalProperties": false
-      },
-      "Grant": {
-        "type": "object",
         "required": [
           "subject",
           "role"
         ],
+        "additionalProperties": false
+      },
+      "Grant": {
+        "type": "object",
         "properties": {
           "subject": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 255
+            "pattern": "^[A-Za-z0-9_-]{1,255}$"
           },
           "role": {
             "type": "string",
@@ -430,7 +1318,769 @@
             ]
           }
         },
+        "required": [
+          "subject",
+          "role"
+        ],
         "additionalProperties": false
+      },
+      "Files": {
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": "string",
+            "format": "binary",
+            "description": "Up to 5 MiB. UTF-8 CSV, single-sheet XLSX or text PDF of CSV lines."
+          },
+          "settlements": {
+            "type": "string",
+            "format": "binary",
+            "description": "Up to 5 MiB. UTF-8 CSV, single-sheet XLSX or text PDF of CSV lines."
+          }
+        },
+        "required": [
+          "orders",
+          "settlements"
+        ],
+        "additionalProperties": false
+      },
+      "Validation": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "record": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "field": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "record",
+          "field",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "Pair": {
+        "type": "object",
+        "properties": {
+          "importId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "settlementCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "importId",
+          "orderCount",
+          "settlementCount"
+        ],
+        "additionalProperties": false
+      },
+      "Start": {
+        "type": "object",
+        "properties": {
+          "importId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "importId"
+        ],
+        "additionalProperties": false
+      },
+      "Run": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "importId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "COMPLETED"
+            ]
+          },
+          "ruleVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "runId",
+          "importId",
+          "status",
+          "ruleVersion"
+        ],
+        "additionalProperties": false
+      },
+      "Group": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "caseId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "expectedIdr": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "receivedIdr": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "differenceIdr": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "MATCHED",
+              "MISSING_ORDER",
+              "MISSING_SETTLEMENT",
+              "AMBIGUOUS",
+              "PARTIAL",
+              "REFUND_REVIEW",
+              "AMOUNT_MISMATCH"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "NO_CASE",
+              "OPEN",
+              "RESOLVED"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "orderId",
+          "caseId",
+          "expectedIdr",
+          "receivedIdr",
+          "differenceIdr",
+          "classification",
+          "state",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "Groups": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedIdr": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "receivedIdr": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "differenceIdr": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "matched": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "open": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "expectedIdr",
+          "receivedIdr",
+          "differenceIdr",
+          "matched",
+          "total",
+          "open"
+        ],
+        "additionalProperties": false
+      },
+      "Source": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "enum": [
+              "orders",
+              "settlements"
+            ]
+          },
+          "record": {
+            "type": "integer",
+            "minimum": 2
+          },
+          "orderId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "settlementId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "amountIdr": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "originalAmount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "file",
+          "record",
+          "orderId",
+          "settlementId",
+          "amountIdr",
+          "date",
+          "ref",
+          "currency",
+          "originalAmount",
+          "rate",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "Case": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "caseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedIdr": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "receivedIdr": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "differenceIdr": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "MATCHED",
+              "MISSING_ORDER",
+              "MISSING_SETTLEMENT",
+              "AMBIGUOUS",
+              "PARTIAL",
+              "REFUND_REVIEW",
+              "AMOUNT_MISMATCH"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "RESOLVED"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            }
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+            },
+            "maxItems": 5
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Decision"
+            }
+          },
+          "activeClause": {
+            "type": "string",
+            "description": "Current organization clause label. Only a previously cited active clause may accompany a new decision."
+          },
+          "investigations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            }
+          }
+        },
+        "required": [
+          "orderId",
+          "caseId",
+          "expectedIdr",
+          "receivedIdr",
+          "differenceIdr",
+          "classification",
+          "state",
+          "version",
+          "sources",
+          "decisions",
+          "activeClause",
+          "investigations"
+        ],
+        "additionalProperties": false
+      },
+      "Investigation": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "Finding": {
+        "type": "object",
+        "properties": {
+          "investigationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "POSSIBLE_FEE",
+              "INSUFFICIENT_EVIDENCE",
+              "UNAVAILABLE"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "engine": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "elapsedMicros": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "investigationId",
+          "version",
+          "status",
+          "summary",
+          "evidenceRefs",
+          "engine",
+          "confidence",
+          "elapsedMicros"
+        ],
+        "additionalProperties": false
+      },
+      "Review": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "APPROVE",
+              "REJECT"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Must include non-whitespace text."
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Omit or send an empty list to include every available reference."
+          }
+        },
+        "required": [
+          "version",
+          "action",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "Decision": {
+        "type": "object",
+        "properties": {
+          "decisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "priorVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "priorState": {
+            "type": "string",
+            "enum": [
+              "OPEN"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "RESOLVED"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "APPROVE",
+              "REJECT"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Must include non-whitespace text."
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "decisionId",
+          "version",
+          "priorVersion",
+          "priorState",
+          "state",
+          "action",
+          "reason",
+          "evidenceRefs"
+        ],
+        "additionalProperties": false
+      },
+      "Entry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "org": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,255}$"
+          },
+          "action": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "org",
+          "actor",
+          "action",
+          "target",
+          "at",
+          "detail"
+        ],
+        "additionalProperties": false
+      },
+      "Audit": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false
+      },
+      "Terms": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "basisPoints": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "starts": {
+            "type": "string",
+            "format": "date"
+          },
+          "ends": {
+            "type": "string",
+            "format": "date"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Supply the current revision, initially zero. A successful write increments it."
+          }
+        },
+        "required": [
+          "label",
+          "basisPoints",
+          "starts",
+          "ends",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "DONE",
+              "FAILED"
+            ]
+          },
+          "due": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "runId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "due",
+          "runId",
+          "detail"
+        ],
+        "additionalProperties": false
+      },
+      "Notice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mailState": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "target",
+          "occurredAt",
+          "mailState"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "Invalid input or missing parameter"
+      },
+      "Error401": {
+        "description": "Missing, invalid or expired bearer token"
+      },
+      "Error403": {
+        "description": "Role denied"
+      },
+      "Error404": {
+        "description": "Unknown subject or inaccessible resource"
+      },
+      "Error409": {
+        "description": "Conflicting replay, stale version or immutable resource"
+      },
+      "Error413": {
+        "description": "Request exceeds transport limit"
+      },
+      "Error429": {
+        "description": "Rate limit exceeded when enabled",
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60
+            },
+            "description": "Seconds until the next rate window."
+          }
+        }
       }
     }
   }

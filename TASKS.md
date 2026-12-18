@@ -1,5 +1,16 @@
 # ReconcileAI delivery tracker
 
+## v2 · Local release candidate
+
+| Owner | Verified locally | Remaining check |
+|---|---|---|
+| Product and engineering | [Extended inputs, model safeguards and review](docs/01-product/v2.md) | Validate workflow with merchants before live use |
+| QA | [PostgreSQL, browser and integration evidence](docs/07-qa/test-results/v2.md) | Run the v2 CI workflow on an authorized branch |
+| Platform | [Infrastructure validation](docs/06-devops/v2-platform.md) | Run disposable containers and a separate gated deployment rehearsal |
+| Project lead | [Demo walkthrough](docs/09-portfolio/v2-demo.md) | Owner approval for the v2 public release |
+
+## v1 baseline
+
 The lead owns this file. Link evidence before promoting a phase. Separate local results from hosted CI and releases.
 
 | Phase | Owner | State | Next check |

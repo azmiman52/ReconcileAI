@@ -1,5 +1,7 @@
 # Run ReconcileAI locally
 
+For v2 use the [walkthrough](../09-portfolio/v2-demo.md) after starting the baseline below. The optional [offline AI service](../05-ai/offline-rag.md) shares port 18764 with the v1 classifier. Run one process on this port. The Java management server binds to loopback on port 18765. Check /actuator/health and /actuator/prometheus there. Use an isolated disposable v2 database. An older v1 reader may not understand v2 source records.
+
 Use JDK 21, Maven 3.9+, Node 22.15.1 or newer, npm, and Docker Compose v2. Start from the repository root. Use a new local password in the API shell. Never commit it.
 
 ```powershell
