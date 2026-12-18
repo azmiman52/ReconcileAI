@@ -1,0 +1,62 @@
+name: Local stack integration
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  browser:
+    # Playwright 1.56.1 has no Chromium build for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate disposable secrets
+        run: |
+          for key in RECONCILE_DB_PASSWORD RECONCILE_VECTOR_ADMIN RECONCILE_VECTOR_PASSWORD GRAFANA_PASSWORD; do
+            value=$(openssl rand -hex 24)
+            echo "::add-mask::$value"
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+          echo "COMPOSE_FILE=infrastructure/docker/compose.yml:infrastructure/docker/app.yml" >> "$GITHUB_ENV"
+      - name: Check all profiles without starting the heavy stack
+        run: |
+          COMPOSE_FILE="$COMPOSE_FILE:infrastructure/docker/ai.yml:infrastructure/docker/automation.yml:infrastructure/docker/telemetry.yml" docker compose config --quiet
+          docker build -f infrastructure/docker/ai.Dockerfile -t reconcile-ai:local .
+          docker run --rm -v "$PWD/observability/collector.yml:/etc/collector.yml:ro" otel/opentelemetry-collector-contrib:0.128.0 validate --config=/etc/collector.yml
+          docker run --rm --entrypoint /bin/promtool -v "$PWD/observability/prometheus:/etc/prometheus:ro" prom/prometheus:v3.4.1 check config /etc/prometheus/prometheus.yml
+      - name: Build and start isolated containers
+        run: |
+          docker compose build
+          docker compose up -d --wait --wait-timeout 240
+          curl -fsS --retry 30 --retry-delay 3 --retry-all-errors -o /dev/null http://localhost:18762/realms/reconcile/.well-known/openid-configuration
+          curl -fsS --retry 15 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:18761/
+      - name: Verify three-role reconciliation
+        run: |
+          npm install --prefix "$RUNNER_TEMP/test" playwright@1.56.1
+          "$RUNNER_TEMP/test/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/test/node_modules" PROBE=rules node tests/integration/reconciliation.cjs
+      - if: always()
+        run: docker compose down
+  manifests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.18.6
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.5
+      - run: |
+          helm lint --strict infrastructure/helm/reconcileai
+          helm template reconcileai infrastructure/helm/reconcileai > "$RUNNER_TEMP/rendered.yaml"
+          terraform -chdir=infrastructure/terraform fmt -check
+          terraform -chdir=infrastructure/terraform init -backend=false -input=false
+          terraform -chdir=infrastructure/terraform validate

@@ -1,0 +1,13 @@
+groups:
+  - name: reconciliation
+    rules:
+      - alert: ReconciliationApiDown
+        expr: up{job="reconcile-api"} == 0
+        for: 1m
+        annotations:
+          summary: Check API readiness, database and scrape settings
+      - alert: ReconciliationServerErrors
+        expr: sum(increase(http_server_requests_seconds_count{outcome="SERVER_ERROR"}[5m])) >= 5
+        for: 30s
+        annotations:
+          summary: Inspect recent server errors and trace IDs

@@ -1,0 +1,3 @@
+**
+!services/ai-service/*.py
+!services/ai-service/requirements-v2.txt

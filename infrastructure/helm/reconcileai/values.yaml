@@ -1,0 +1,33 @@
+tag: local
+revision: local
+databaseSecret: reconcile-db
+realmConfig: reconcile-realm
+services:
+  db:
+    image: postgres:17
+    port: 5432
+    storage: 2Gi
+    path: /var/lib/postgresql/data
+    env:
+      POSTGRES_USER: reconcile
+      POSTGRES_DB: reconcile
+      PGDATA: /var/lib/postgresql/data/data
+  identity:
+    image: quay.io/keycloak/keycloak:26.8.3
+    port: 8080
+    storage: 1Gi
+    path: /opt/keycloak/data
+  api:
+    localImage: reconcile-api
+    port: 18760
+    env:
+      RECONCILE_DB_URL: jdbc:postgresql://db:5432/reconcile
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://identity:8080/realms/reconcile/protocol/openid-connect/certs
+      SERVER_ADDRESS: 0.0.0.0
+      MANAGEMENT_SERVER_ADDRESS: 0.0.0.0
+      MANAGEMENT_SERVER_PORT: "18765"
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,prometheus
+      JAVA_TOOL_OPTIONS: -Xmx384m
+  web:
+    localImage: reconcile-web
+    port: 18761

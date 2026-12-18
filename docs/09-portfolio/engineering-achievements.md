@@ -1,5 +1,12 @@
 # Engineering evidence register
 
+## v2 evidence
+
+- Integrated an offline SmolLM2 model, MiniLM embeddings and scoped agreement retrieval into a reviewer-controlled reconciliation workflow. [Model checks](../05-ai/offline-rag.md)
+- Added import scheduling with transactional retry, exact conversion to IDR and manual investigation of refund and split records. [Browser and API evidence](../07-qa/test-results/v2.md)
+- Exercised Kafka reporting and signed Redis caching in isolated integration tests. [Messaging boundaries](../04-engineering/event-contracts/v2.md)
+- Validated infrastructure definitions locally. Hosted v2 deployment and production usage remain unverified. [Runbook](../06-devops/v2-platform.md)
+
 ## Verified locally · synthetic inputs
 
 - Built a Spring Boot, PostgreSQL and Next.js reconciliation workflow with scoped access, atomic imports, versioned reviewer decisions and replay-safe reporting. [QA evidence](../07-qa/test-results/QA-20261219-002.md)

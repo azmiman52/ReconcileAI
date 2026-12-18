@@ -41,7 +41,9 @@ async function snapshot(p, state) {
   await click(analyst,'Investigate');
   const offline=process.env.PROBE==='offline';
   await analyst.getByText(offline?/Investigation unavailable/:/Possible fee of/).first().waitFor();
-  await analyst.getByText((process.env.PROBE||'rules')==='rules'?/^Local rules$/:/Local clause classifier/).first().waitFor();
+  const expectedEngine=process.env.PROBE==='rag'?/Local model · smollm2/:
+    (process.env.PROBE||'rules')==='rules'?/^Local rules$/:/Local clause classifier/;
+  await analyst.getByText(expectedEngine).first().waitFor();
   assert.equal(await button(analyst,'Approve').count(),0);
   await click(reviewer,'Open reconciliation');
   await click(reviewer,'View O2');

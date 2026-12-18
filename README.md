@@ -1,5 +1,15 @@
 # ReconcileAI
 
+## Version 2 · Local preview
+
+[Try the v2 workflow](docs/09-portfolio/v2-demo.md) · [Extended formats](docs/01-product/v2.md) · [Local LLM](docs/05-ai/offline-rag.md) · [Infrastructure profiles](docs/06-devops/v2-platform.md) · [Verification](docs/07-qa/test-results/v2.md)
+
+Scheduled imports accept CSV, single-sheet XLSX and text PDFs containing CSV records. The engine preserves supplied exchange rates, handles explicit installments and refunds, and suggests similar order references for manual review. Administrators can version the fee agreement. Only a reviewer can accept a case.
+
+The optional CPU inference service uses MiniLM and SmolLM2. Generation follows a restricted grammar and the Java API checks every citation. Kafka delivery, Redis, pgvector, local SMTP and observability have separate switches. The core application runs without those services.
+
+## Original demo
+
 A local portfolio project for reconciling orders and payment settlements. The example merchant receives Rp1,970,000 against a Rp2,000,000 order. The difference is consistent with a fictional processing fee. A reviewer must verify the explanation before closing the case.
 
 **Start here** · [Product requirements](docs/01-product/PRD.md) · [Try the offline prototype](docs/03-design/prototypes/index.html) · [Local setup](docs/06-devops/local-setup.md) · [Progress](TASKS.md)

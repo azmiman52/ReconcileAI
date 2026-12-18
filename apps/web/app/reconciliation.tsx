@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type Audit, type createApi, type Groups, type ImportResult, type Organization, type Review, type Run } from "./api";
 import { CaseReview, idr } from "./case-review";
+import type { Job, Terms, Notice } from "./api";
 
 type Api = ReturnType<ReturnType<typeof createApi>["reconciliation"]>;
 
@@ -14,6 +15,12 @@ export default function Reconciliation({ org, api, close, expire }: {
   const [cursors, setCursors] = useState<string[]>([]);
   const [item, setItem] = useState<Review>();
   const [openOnly, setOpenOnly] = useState(false);
+  const [search,setSearch]=useState("");
+  const [filter,setFilter]=useState("");
+  const [terms,setTerms]=useState<Terms[]>();
+  const [jobs,setJobs]=useState<Job[]>();
+  const [notices,setNotices]=useState<Notice[]>();
+  const [auditFilter,setAuditFilter]=useState(["",""]);
   const [audit, setAudit] = useState<Audit>();
   const [actor, setActor] = useState("");
   const [target, setTarget] = useState("");
@@ -54,12 +61,12 @@ export default function Reconciliation({ org, api, close, expire }: {
     return response;
   }
 
-  async function load(run?: Run, pages: string[] = []) {
+  async function load(run?: Run, pages: string[] = [], query=filter, open=openOnly) {
     setSelected(run);
     setGroups(undefined);
     setItem(undefined);
     setCursors(pages);
-    if (run?.status === "COMPLETED") setGroups(await api.groups(run.runId, pages.at(-1)));
+    if (run?.status === "COMPLETED") setGroups(await api.groups(run.runId, pages.at(-1),query,open));
   }
 
   async function refresh(prefer?: string) {
@@ -75,13 +82,13 @@ export default function Reconciliation({ org, api, close, expire }: {
   }, []);
 
   useEffect(() => {
-    if (item && !busy) casePanel.current?.focus({ preventScroll: false });
-  }, [item, busy]);
+    if (item) casePanel.current?.focus();
+  }, [item]);
 
   async function reloadCase(id: string) {
     const updated = await api.review(id);
     setItem(updated);
-    if (selected) setGroups(await api.groups(selected.runId, cursors.at(-1)));
+    if (selected) setGroups(await api.groups(selected.runId, cursors.at(-1),filter,openOnly));
   }
 
   async function download(runId: string) {
@@ -93,9 +100,14 @@ export default function Reconciliation({ org, api, close, expire }: {
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   }
 
-  const events = audit?.items.filter(event => event.actor.includes(actor.trim()) && event.target.includes(target.trim()));
+  const events = audit?.items;
+  async function findEvents(){
+    const next = await api.audit(undefined, actor.trim(), target.trim());
+    setAuditFilter([actor.trim(), target.trim()]);
+    setAudit(next);
+  }
   const caseId = item?.caseId;
-  const rows = groups?.items.filter(g => !openOnly || g.state === "OPEN");
+  const rows = groups?.items;
   return <div className="dashboard">
     <div className="head">
       <div><span className="eyebrow">{org.name} · {org.role}</span><h1>Reconciliation</h1></div>
@@ -103,7 +115,7 @@ export default function Reconciliation({ org, api, close, expire }: {
         <button disabled={busy} onClick={close}>Organizations</button>
         {!blocked && <button disabled={busy} aria-pressed={!!audit} onClick={() => perform(async () => {
           if (audit) { setAudit(undefined); await refresh(selected?.runId); }
-          else setAudit(await api.audit());
+          else await findEvents();
         })}>{audit ? "Back to runs" : "Audit history"}</button>}
       </div>
     </div>
@@ -113,13 +125,15 @@ export default function Reconciliation({ org, api, close, expire }: {
       {audit ? <section>
         <div className="head">
           <h2>Audit history</h2>
-          <button onClick={() => perform(async () => setAudit(await api.audit()))}>Refresh history</button>
+          <button onClick={() => perform(findEvents)}>Refresh history</button>
         </div>
-        <p>Filter loaded events by actor or target, including a run ID.</p>
-        <div className="actions">
-          <label>Actor<input value={actor} onChange={e => setActor(e.target.value)} /></label>
-          <label>Target<input value={target} onChange={e => setTarget(e.target.value)} /></label>
-        </div>
+        <p>Search across all pages. Both fields use case-sensitive partial matches.</p>
+        <form className="filters" onSubmit={e => { e.preventDefault(); void perform(findEvents); }}>
+          <label>Actor<input value={actor} maxLength={255} placeholder="Subject ID" onChange={e => setActor(e.target.value)} /></label>
+          <label>Target<input value={target} maxLength={255} placeholder="Run ID or other target" onChange={e => setTarget(e.target.value)} /></label>
+          <button className="primary">Search history</button>
+        </form>
+        <p>Showing {events?.length} loaded events · Actor {auditFilter[0] || "all"} · Target {auditFilter[1] || "all"}</p>
         <div className="scroll" tabIndex={0} role="region" aria-label="Audit events">
           <table>
             <thead><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
@@ -130,30 +144,77 @@ export default function Reconciliation({ org, api, close, expire }: {
         </div>
         {!events?.length && <p>No matching events loaded.</p>}
         {audit.nextCursor && <button onClick={() => perform(async () => {
-          const next = await api.audit(audit.nextCursor!);
+          const next = await api.audit(audit.nextCursor!,auditFilter[0],auditFilter[1]);
           setAudit({ ...next, items: audit.items.concat(next.items) });
         })}>Load more events</button>}
       </section> : <>
+        <section>
+          <div className="head">
+            <h2>Workspace activity</h2>
+            <div className="actions">
+              <button aria-expanded={!!terms} onClick={()=>perform(async()=>setTerms(terms?undefined:await api.terms()))}>Agreements</button>
+              <button onClick={()=>perform(async()=>setJobs(await api.jobs()))}>Refresh jobs</button>
+              <button aria-expanded={!!notices} onClick={()=>perform(async()=>setNotices(notices?undefined:await api.notices()))}>Notifications</button>
+            </div>
+          </div>
+          <div className="columns">
+          {jobs && <div className="activity"><div className="head"><h3>Recent imports</h3>
+            <button onClick={() => setJobs(undefined)}>Hide jobs</button></div>{!jobs.length && <p>No scheduled imports.</p>}
+            {jobs.map(j=><p key={j.id}>{j.state} · {new Date(j.due).toLocaleString()} · {j.detail || j.runId || j.id}</p>)}</div>}
+          {notices && <div className="activity"><h3>Recent activity</h3>{!notices.length && <p>No notifications.</p>}
+            {notices.map(n=><p key={n.id}>{n.action} · {new Date(n.occurredAt).toLocaleString()} · {n.target}</p>)}</div>}
+          </div>
+          {terms && <><h3>Settlement terms</h3>
+            {!terms.length && <p>DEMO-1 §4.2 · 1.5% · December 2026</p>}
+            {terms.map((t,i)=><p key={t.revision}>{i===0?"Active":"Archived"} · {t.label} v{t.revision} · {t.basisPoints/100}% · {t.starts} – {t.ends}</p>)}
+            {org.role==="ADMIN" && <form className="agreement" onSubmit={e=>{
+              e.preventDefault();
+              const d=new FormData(e.currentTarget);
+              const value={label:String(d.get("label")),basisPoints:Number(d.get("bps")),starts:String(d.get("starts")),ends:String(d.get("ends")),revision:terms[0]?.revision??0};
+              void perform(async()=>{
+                await keyed("agreement:"+JSON.stringify(value),k=>api.publish(value,k));
+                setTerms(await api.terms());
+              },"Agreement activated for future investigations.");
+            }}>
+              <label>Agreement ID<input required name="label" pattern="[A-Za-z0-9_\\-]+" maxLength={64}/></label>
+              <label>Basis points<input required type="number" min={1} max={9999} defaultValue={150} name="bps"/></label>
+              <label>Start<input required name="starts" type="date"/></label>
+              <label>End<input required name="ends" type="date"/></label>
+              <button className="primary">Activate new terms</button>
+              <small>100 basis points = 1%. New terms apply to future investigations. Previous findings stay in the case history.</small>
+            </form>}
+          </>}
+        </section>
         {org.role === "ANALYST" && <section>
           <h2>Import a pair</h2>
-          <p>Use synthetic UTF-8 CSV files only. Each file can have up to 10,000 rows and 5 MiB.</p>
-          <form onChange={() => { setPair(undefined); attempts.current.delete("import"); }} onSubmit={event => {
+          <p id="fileTypes">Use synthetic CSV, single-sheet XLSX or text PDF containing CSV lines. Up to 10,000 rows and 5 MiB per file.</p>
+          <form className="pair" onChange={() => { setPair(undefined); attempts.current.delete("import"); attempts.current.delete("schedule"); }} onSubmit={event => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
+            const schedule=(event.nativeEvent as SubmitEvent).submitter?.getAttribute("value")==="schedule";
             void perform(async () => {
               setPair(undefined);
+              if(schedule){
+                await keyed("schedule",key=>api.schedule(data,key));
+                setJobs(await api.jobs());
+                return;
+              }
+              data.delete("delayMinutes");
               setPair(await keyed("import", key => api.upload(data, key)));
-            }, "Pair validated.");
+            }, schedule?"Queued. Refresh jobs to see progress.":"Pair validated.");
           }}>
-            <label>Orders CSV<input type="file" accept=".csv" name="orders" required /></label>
-            <label>Settlements CSV<input type="file" accept=".csv" name="settlements" required /></label>
-            <button className="primary">Import pair</button>
+            <label>Orders CSV, XLSX or PDF<input aria-label="Orders CSV" aria-describedby="fileTypes" type="file" accept=".csv,.xlsx,.pdf" name="orders" required /></label>
+            <label>Settlements CSV, XLSX or PDF<input aria-label="Settlements CSV" aria-describedby="fileTypes" type="file" accept=".csv,.xlsx,.pdf" name="settlements" required /></label>
+            <div className="actions"><button className="primary">Import pair</button><small>Validate first, then start the run manually.</small></div>
+            <div className="filters">
+              <label>Delay (minutes)<input type="number" name="delayMinutes" min={0} max={10080} defaultValue={0}/></label>
+              <button value="schedule">Schedule import and run</button>
+            </div>
           </form>
           {pair && <div className="head receipt">
             <strong>{pair.orderCount} orders · {pair.settlementCount} settlements</strong>
             <button className="primary" onClick={() => perform(async () => {
               const run = await keyed("start:" + pair.importId, key => api.start(pair.importId, key));
-              setOpenOnly(false);
               await refresh(run.runId);
             }, "Run loaded.")}>Start run</button>
           </div>}
@@ -167,7 +228,6 @@ export default function Reconciliation({ org, api, close, expire }: {
           {runs.length > 0 && <label className="chooseRun">Run · newest first
             <select value={selected?.runId} onChange={event => {
               const next = runs.find(r => r.runId === event.target.value);
-              setOpenOnly(false);
               void perform(() => load(next));
             }}>
               {runs.map(run => <option key={run.runId} value={run.runId}>{run.runId} · {run.status} · {run.ruleVersion}</option>)}
@@ -181,16 +241,30 @@ export default function Reconciliation({ org, api, close, expire }: {
               <div>Auto-matched<strong>{groups.total ? (groups.matched / groups.total).toLocaleString("en-US", {style:"percent",maximumFractionDigits:2}) : "—"}</strong><small>{groups.matched} of {groups.total} groups</small></div>
               <div>Open cases<strong>{groups.open}</strong></div>
             </div>
-            <div className="head">
+            <p>Filters search all pages of the selected run. Totals and CSV exports always cover the full run.</p>
+            <div className="head filters">
+              <form className="filters" onSubmit={event=>{
+                event.preventDefault();
+                setFilter(search.trim());
+                void perform(()=>load(selected,[],search.trim()));
+              }}>
+                <label>Order reference<input value={search} placeholder="Case-sensitive partial match" maxLength={64} onChange={event=>setSearch(event.target.value)}/></label>
+                <button className="primary">Search all pages</button>
+              </form>
               <label className="check"><input type="checkbox" checked={openOnly} onChange={event => {
-                setOpenOnly(event.target.checked);
-                setItem(undefined);
-              }} />Open only on this page</label>
+                const checked=event.target.checked;
+                setOpenOnly(checked);
+                void perform(()=>load(selected,[],filter,checked));
+              }} />Open cases only</label>
+              {(filter || openOnly) && <button onClick={() => {
+                setSearch(""); setFilter(""); setOpenOnly(false);
+                void perform(() => load(selected, [], "", false));
+              }}>Clear filters</button>}
               <button onClick={() => perform(() => download(selected.runId))}>Export CSV</button>
             </div>
             <div className="scroll" tabIndex={0} role="region" aria-label="Run groups">
               <table>
-                <caption>Amounts in IDR · Difference = expected − received</caption>
+                <caption>{filter && <>Order contains “{filter}” · </>}{openOnly && "Open only · "}Amounts in IDR · Difference = expected − received</caption>
                 <thead><tr><th>Order</th><th className="num">Expected</th><th className="num">Received</th><th className="num">Difference</th><th>Classification</th><th>State</th><th>Case</th></tr></thead>
                 <tbody>{rows?.map(g => <tr key={g.orderId} className={caseId && caseId === g.caseId ? "current" : ""}>
                   <th>{g.orderId}</th><td className="num">{idr(g.expectedIdr)}</td><td className="num">{idr(g.receivedIdr)}</td>

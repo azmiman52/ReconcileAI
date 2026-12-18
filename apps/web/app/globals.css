@@ -54,6 +54,24 @@ button:disabled { opacity: .5; cursor: wait; }
 .member small { display: block; color: var(--green); font-weight: 600; }
 .role { background: #e7f1e4; border-radius: 24px; padding: 6px 10px; font-weight: 600; }
 .dashboard { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dashboard .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding: 0; margin: 0; border: 0; }
+.filters label:not(.check) { flex: 1 1 220px; }
+.filters form { flex: 1 1 415px; }
+.filters .check { min-height: 46px; }
+.dashboard button[aria-expanded=true] { background: #e7f1e4; color: var(--green); }
+.dashboard .activity { max-height: 240px; overflow-y: auto; margin-top: 16px; border-radius: 12px; background: #f5f6f1; padding: 12px 18px; }
+.activity h3 { margin: 8px 0; }
+.activity p { font-size: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+.agreement label { flex: 1 1 150px; }
+.agreement small { flex-basis: 100%; }
+.dashboard .pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px 24px; align-items: center; }
+.pair .filters label { flex: 1 1 124px; }
+.pair .actions small { flex: 1 1 180px; }
+.num small { display: block; color: #49645d; }
+@media(max-width: 860px) {
+  .dashboard .pair { grid-template-columns: minmax(0,1fr); }
+  .pair .filters { border-top: 1px solid var(--border); padding-top: 12px; }
+}
 .board,.refs { border: 0; padding: 0; margin: 0; min-width: 0; }
 .board { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; }
 .board input[type=file] { padding: 6px; font-size: 14px; }

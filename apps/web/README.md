@@ -24,7 +24,8 @@ Use three synthetic accounts for the same organization. Assign one Analyst and o
 
 1. As Analyst, upload both CSVs from the [reference fixture](../../docs/01-product/business-rules.md#reference-fixture). Choose **Import pair** then **Start run**. Verify 4 orders, 5 settlements, 20% matched, 4 cases open and a difference of −15,000 IDR.
 2. Choose **View O2** and **Investigate**. Check both source references and the fictional fee clause. A finding alone leaves the case open.
-3. As Reviewer, refresh runs, open O2 and enter a reason. Choose specific evidence or leave all unchecked to include all references. Reject to keep it open or approve to resolve it. Refresh the case before resubmitting a stale decision.
-4. Members can export the selected run and inspect organization audit history. The open-only filter applies to the current group page. Audit filters search loaded events. Load more events to expand the search.
+3. As Reviewer, refresh runs, open O2 and enter a reason. An empty evidence selection includes source rows only. The active agreement is selectable when the latest investigation cites it. Reject to keep the case open or approve to resolve it. Refresh the case before resubmitting a stale decision.
+4. Members can export the selected run and inspect organization audit history. Order and audit searches use case-sensitive partial matches across all pages. The open-only filter covers the entire run. Totals and CSV exports include all groups regardless of the filters.
+5. Analysts can also upload single-sheet XLSX or text PDF files containing CSV lines. Choose **Schedule import and run** to queue a pair, then **Refresh jobs** to check progress. Refresh runs after completion. Administrators can publish new fee terms under **Agreements**.
 
 The API enforces permissions independently of the UI. The frontend keeps idempotency keys in memory for retries in the same workspace. File selection changes start a new import attempt. Vitest exercises the views against mock OIDC and API responses. Run a separate local browser smoke test for actual identity and API integration. Use synthetic data only.
