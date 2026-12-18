@@ -126,3 +126,62 @@ test("admin reads pages, exports scoped CSV and sees audit history without mutat
   await click("Audit history");
   await screen.findByText("EXPORTED");
 });
+
+test("only the latest investigation may offer a current clause, and stale clauses stay in history", async () => {
+  const old = { investigationId:"first", summary:"Earlier", status:"POSSIBLE_FEE", evidenceRefs:["orders:3","OLD v1"] };
+  const latest = { investigationId:"second", summary:"Latest", status:"POSSIBLE_FEE", evidenceRefs:["orders:3","STORE v2"] };
+  const data = {...review, investigations:[old,latest], activeClause:"STORE v2"};
+  reply([run]); reply(groups); reply(data);
+  open("REVIEWER");
+  await click("View O2");
+  await screen.findByText("Earlier");
+  expect(screen.queryByLabelText("OLD v1")).toBeNull();
+  const box = screen.getByLabelText("STORE v2") as HTMLInputElement;
+  expect(box.checked).toBe(false);
+  fireEvent.click(box);
+  reply({...data,activeClause:"STORE v3"}); reply(groups);
+  await click("Refresh case");
+  await screen.findByText(/no citation for the active agreement/);
+  expect(screen.queryByLabelText("STORE v2")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Reason"), {target:{value:"Manual review"}});
+  reply({},409);
+  await click("Reject");
+  await screen.findByRole("alert");
+  expect(JSON.parse(request.mock.calls[5][1].body).evidenceRefs).toEqual([]);
+  expect(screen.queryByText("Decision recorded.")).toBeNull();
+});
+
+test("server filtering resets the cursor and persists across pages until cleared", async () => {
+  reply([run]); reply(groups);
+  open("ADMIN");
+  const input = await screen.findByLabelText("Order reference");
+  fireEvent.change(input, {target:{value:"O2"}});
+  reply(groups);
+  await click("Search all pages");
+  await screen.findByText(/Order contains/);
+  reply({...groups,nextCursor:"50"});
+  fireEvent.click(screen.getByLabelText("Open cases only"));
+  reply(groups);
+  await click("Next page");
+  await screen.findByText("Page 2");
+  expect(request.mock.calls[4][0]).toContain("cursor=50&q=O2&openOnly=true");
+  reply(groups);
+  await click("Clear filters");
+  await screen.findByText("Page 1");
+  expect(request.mock.calls[5][0]).toContain("limit=25&q=&openOnly=false");
+});
+
+test("failed scheduled import shows an error without claiming it was queued", async () => {
+  reply([]);
+  open("ANALYST");
+  await screen.findByText(/No runs yet/);
+  const form = screen.getByLabelText("Orders CSV").closest("form")!;
+  // jsdom does not populate the native FileList from synthetic change events.
+  form.noValidate = true;
+  reply({},500);
+  await click("Schedule import and run");
+  await screen.findByRole("alert");
+  expect(request.mock.calls[1][0]).toMatch(/org1\/jobs$/);
+  expect(screen.queryByText(/Queued/)).toBeNull();
+  expect(screen.queryByText("Recent imports")).toBeNull();
+});

@@ -11,8 +11,14 @@ export type Group = {
 type Page<T> = { items: T[]; nextCursor: string | null };
 export type Groups = Page<Group> & Pick<Group, "expectedIdr" | "receivedIdr" | "differenceIdr"> &
   { matched: number; total: number; open: number };
+export type Terms = { label:string; basisPoints:number; starts:string; ends:string; revision:number };
+export type Job = {id:string; state:string; due:string; runId:string|null; detail:string|null};
+export type Notice = {id:string; action:string; target:string; occurredAt:string; mailState:string};
 export type Review = Group & {
-  sources: { file: string; record: number; orderId: string; settlementId: string | null; amountIdr: string; date: string; ref: string }[];
+  activeClause?: string;
+  suggestions?: string[];
+  sources: { file: string; record: number; orderId: string; settlementId: string | null; amountIdr: string; date: string; ref: string;
+    currency?:string; originalAmount?:string; rate?:string; kind?:string }[];
   decisions: { action: string; reason: string; version: number; evidenceRefs: string[] }[];
   investigations: { investigationId: string; summary: string; status: string; evidenceRefs: string[]; engine?: string }[];
 };
@@ -74,14 +80,20 @@ export function createApi(client: Keycloak) {
         upload: (pair: FormData, key: string) => request<ImportResult>(base + "/imports", "POST", pair, key),
         start: (importId: string, key: string) => request<Run>(runs, "POST", { importId }, key),
         runs: () => request<Run[]>(runs),
-        groups: (runId: string, cursor?: string) => request<Groups>(run(runId) + "/groups" + query(cursor)),
+        groups: (runId: string, cursor?: string, q="", open=false) =>
+          request<Groups>(run(runId) + "/groups" + query(cursor) + "&" + new URLSearchParams({q,openOnly:String(open)})),
+        terms: () => request<Terms[]>(base+"/agreements"),
+        publish: (value:Terms,key:string) => request<Terms>(base+"/agreements","POST",value,key),
+        jobs: () => request<Job[]>(base+"/jobs"),
+        schedule: (pair:FormData,key:string) => request<Job>(base+"/jobs","POST",pair,key),
+        notices: () => request<Notice[]>(base+"/notifications"),
         review: (caseId: string) => request<Review>(review(caseId)),
         investigate: (caseId: string, version: number, key: string) =>
           request(review(caseId) + "/investigations", "POST", { version }, key),
         decide: (caseId: string, decision: Decision, key: string) =>
           request(review(caseId) + "/decisions", "POST", decision, key),
         export: async (runId: string) => (await send(run(runId) + "/export")).blob(),
-        audit: (cursor?: string) => request<Audit>(base + "/audit" + query(cursor)),
+        audit: (cursor?: string,actor="",target="") => request<Audit>(base + "/audit" + query(cursor)+"&"+new URLSearchParams({actor,target})),
       };
     },
     account: () => request<{ subject: string }>("/me", "POST"),
