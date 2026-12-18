@@ -1,0 +1,109 @@
+{{- if not (regexMatch "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$" (toString .Values.tag)) }}
+{{- fail "Invalid local image tag" }}
+{{- end }}
+{{- range $name, $svc := .Values.services }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ $name }}
+    release: {{ $.Release.Name }}
+  ports:
+    - name: main
+      port: {{ $svc.port }}
+      targetPort: main
+---
+apiVersion: apps/v1
+kind: {{ if $svc.storage }}StatefulSet{{ else }}Deployment{{ end }}
+metadata:
+  name: {{ $name }}
+spec:
+  {{- if $svc.storage }}
+  serviceName: {{ $name }}
+  {{- end }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ $name }}
+      release: {{ $.Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+        release: {{ $.Release.Name }}
+      annotations:
+        reconcileai/revision: {{ $.Values.revision | quote }}
+    spec:
+      automountServiceAccountToken: false
+      {{- if eq $name "identity" }}
+      securityContext:
+        fsGroup: 1000
+      volumes:
+        - name: realm
+          configMap:
+            name: {{ $.Values.realmConfig }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          {{- if $svc.localImage }}
+          image: {{ printf "%s:%s" $svc.localImage (toString $.Values.tag) | quote }}
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          {{- else }}
+          image: {{ $svc.image | quote }}
+          {{- end }}
+          ports:
+            - {name: main, containerPort: {{ $svc.port }}}
+          {{- if eq $name "identity" }}
+          args: ["start-dev", "--import-realm", "--hostname=http://localhost:18762"]
+          {{- end }}
+          {{- if $svc.storage }}
+          volumeMounts:
+            - {name: state, mountPath: {{ $svc.path }}}
+            {{- if eq $name "identity" }}
+            - {name: realm, mountPath: /opt/keycloak/data/import, readOnly: true}
+            {{- end }}
+          {{- end }}
+          {{- if $svc.env }}
+          env:
+            {{- range $key,$value := $svc.env }}
+            - {name: {{ $key }}, value: {{ $value | quote }}}
+            {{- end }}
+            {{- if or (eq $name "db") (eq $name "api") }}
+            - name: {{ if eq $name "db" }}POSTGRES_PASSWORD{{ else }}RECONCILE_DB_PASSWORD{{ end }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.databaseSecret }}
+                  key: password
+            {{- end }}
+          {{- end }}
+          readinessProbe:
+            {{- if eq $name "api" }}
+            httpGet: {path: /actuator/health, port: 18765}
+            {{- else if eq $name "identity" }}
+            httpGet: {path: /realms/reconcile/.well-known/openid-configuration, port: main}
+            {{- else if eq $name "db" }}
+            exec:
+              command: [pg_isready, -U, reconcile, -d, reconcile]
+            {{- else }}
+            httpGet: {path: /, port: main}
+            {{- end }}
+            timeoutSeconds: 5
+            periodSeconds: 5
+  {{- if $svc.storage }}
+  volumeClaimTemplates:
+    - metadata:
+        name: state
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ $svc.storage }}
+  {{- end }}
+{{- end }}

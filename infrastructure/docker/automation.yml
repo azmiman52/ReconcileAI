@@ -1,0 +1,63 @@
+services:
+  api:
+    environment:
+      RECONCILE_REPORTING_ENABLED: "false"
+      RECONCILE_KAFKA_PRODUCER: "true"
+      SPRING_APPLICATION_JSON: '{"spring.kafka.producer.properties[max.block.ms]":"3000"}'
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      RECONCILE_REDIS_ENABLED: "true"
+      RECONCILE_REDIS_LIMIT: "60"
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      RECONCILE_MAIL_ENABLED: "true"
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: "1025"
+    depends_on:
+      kafka: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      mailpit: {condition: service_started}
+  worker:
+    image: reconcile-api:${TAG:-local}
+    depends_on:
+      api: {condition: service_healthy}
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      RECONCILE_DB_URL: jdbc:postgresql://db:5432/reconcile
+      RECONCILE_DB_PASSWORD: ${RECONCILE_DB_PASSWORD:?set local password}
+      RECONCILE_REPORTING_ENABLED: "false"
+      RECONCILE_KAFKA_CONSUMER: "true"
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: "-Xms192m -Xmx384m"
+    volumes: ["broker:/var/lib/kafka/data"]
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--list"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+  mailpit:
+    image: axllent/mailpit:v1.24.1
+    ports: ["127.0.0.1:18766:8025"]
+volumes:
+  broker:

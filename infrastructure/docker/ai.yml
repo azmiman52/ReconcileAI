@@ -1,0 +1,42 @@
+services:
+  api:
+    environment:
+      RECONCILE_AI_ENABLED: "true"
+      RECONCILE_AI_URL: http://ai:18764
+      RECONCILE_EVIDENCE_RETRIEVAL: "false"
+  ai:
+    image: reconcile-ai:${TAG:-local}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/ai.Dockerfile
+    environment:
+      AI_PGVECTOR_DSN: "host=vectors dbname=evidence user=retriever"
+      PGPASSWORD: ${RECONCILE_VECTOR_PASSWORD:?set a separate local vector database password}
+    volumes:
+      - type: bind
+        source: ../../.local/ai-v2/models
+        target: /models
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18764/health', timeout=3)"]
+      interval: 10s
+      retries: 10
+    depends_on:
+      vectors: {condition: service_healthy}
+  vectors:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: ai
+      POSTGRES_DB: evidence
+      POSTGRES_PASSWORD: ${RECONCILE_VECTOR_ADMIN:?set the isolated vector admin password}
+      READER_PASSWORD: ${RECONCILE_VECTOR_PASSWORD:?set a separate local vector database password}
+    volumes:
+      - vectors:/var/lib/postgresql/data
+      - ./vector-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "ai", "-d", "evidence"]
+      interval: 5s
+      retries: 12
+volumes:
+  vectors:

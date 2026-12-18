@@ -1,0 +1,47 @@
+name: Gated deployment rehearsal
+on:
+  workflow_dispatch:
+    inputs:
+      authorize:
+        description: "Confirm temporary deployment inside the disposable GitHub runner only"
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: inputs.authorize && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/integration.yml
+  deploy:
+    needs: qualify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.18.6
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: reconcileai
+      - name: Install and verify on isolated Kubernetes
+        run: |
+          cd infrastructure
+          test "$(kubectl config current-context)" = kind-reconcileai
+          docker build -t "reconcile-api:$GITHUB_SHA" -f docker/api.Dockerfile ..
+          docker build -t "reconcile-web:$GITHUB_SHA" -f docker/web.Dockerfile ..
+          kind load docker-image "reconcile-api:$GITHUB_SHA" "reconcile-web:$GITHUB_SHA" --name reconcileai
+          kubectl create namespace reconcileai
+          umask 077
+          openssl rand -hex 24 | tr -d '\n' > "$RUNNER_TEMP/pgpass"
+          kubectl -n reconcileai create secret generic reconcile-db --from-file=password="$RUNNER_TEMP/pgpass"
+          kubectl -n reconcileai create configmap reconcile-realm --from-file=docker/reconcile-realm.json
+          helm upgrade --install reconcileai helm/reconcileai -n reconcileai --atomic --wait --timeout 8m --set-string tag="$GITHUB_SHA"
+          kubectl -n reconcileai get pods
+          kubectl -n reconcileai port-forward service/api 18760:18760 > /dev/null &
+          kubectl -n reconcileai port-forward service/web 18761:18761 > /dev/null &
+          kubectl -n reconcileai port-forward service/identity 18762:8080 > /dev/null &
+          curl --retry 15 --retry-all-errors --retry-delay 2 -fsS -o /dev/null http://localhost:18761/
+          curl --retry 15 --retry-all-errors --retry-delay 2 -fsS -o /dev/null http://localhost:18762/realms/reconcile/.well-known/openid-configuration
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18760/api/v1/organizations)" = 401

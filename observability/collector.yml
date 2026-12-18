@@ -1,0 +1,38 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+processors:
+  transform/privacy:
+    error_mode: propagate
+    trace_statements:
+      - context: span
+        statements:
+          - keep_keys(attributes, ["http.route", "http.response.status_code", "http.request.method"])
+          - set(name, "operation") where attributes["http.route"] == nil
+      - context: spanevent
+        statements:
+          - keep_keys(attributes, ["exception.type"])
+    log_statements:
+      - context: log
+        statements:
+          - keep_keys(attributes, ["exception.type"])
+          - set(body, "Application event")
+  batch: {}
+exporters:
+  otlp/jaeger:
+    endpoint: traces:4317
+    tls: {insecure: true}
+  otlphttp/loki:
+    endpoint: http://logs:3100/otlp
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [transform/privacy, batch]
+      exporters: [otlp/jaeger]
+    logs:
+      receivers: [otlp]
+      processors: [transform/privacy, batch]
+      exporters: [otlphttp/loki]
