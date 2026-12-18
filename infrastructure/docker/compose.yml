@@ -1,0 +1,28 @@
+name: reconcileai
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: reconcile
+      POSTGRES_USER: reconcile
+      POSTGRES_PASSWORD: ${RECONCILE_DB_PASSWORD:?set a local database password}
+    ports:
+      - "127.0.0.1:18763:5432"
+    volumes:
+      - ledger:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reconcile -d reconcile"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  identity:
+    image: quay.io/keycloak/keycloak:26.8.3
+    command: ["start-dev", "--import-realm", "--hostname=http://localhost:18762"]
+    ports:
+      - "127.0.0.1:18762:8080"
+    volumes:
+      - ./reconcile-realm.json:/opt/keycloak/data/import/reconcile-realm.json:ro
+      - identity:/opt/keycloak/data
+volumes:
+  ledger:
+  identity:

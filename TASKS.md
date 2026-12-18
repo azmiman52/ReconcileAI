@@ -1,0 +1,19 @@
+# ReconcileAI delivery tracker
+
+The lead owns this file. Link evidence before promoting a phase. Separate local results from hosted CI and releases.
+
+| Phase | Owner | State | Next check |
+|---|---|---|---|
+| 0 | Project lead | Reviewed by Coordinator and Business Analyst. [Checks passed](docs/07-qa/test-results/phase-0-1.md#phase-0) | Recheck when the fixture or contract changes |
+| 1 | Project lead and web engineer | [Passed locally](docs/07-qa/test-results/phase-0-1.md#phase-1) including two-user browser flow | Hosted CI unverified pending remote authorization |
+| 2 | Core engineering | [Paired CSV and matching passed locally](docs/07-qa/test-results/QA-20261219-002.md) | Repeat on parser changes |
+| 3 | Full stack | Three-role browser flow passed | Filters cover loaded data only |
+| 4 | AI engineering | [Optional local clause classifier verified](docs/05-ai/local-model.md) | Validate on independent policies before expanding |
+| 5 | QA | [26 local acceptance cases passed](docs/07-qa/test-results/QA-20261219-002.md) | Hosted CI not run |
+| 6 | Data engineering | [PostgreSQL worker recovery and replay tested](docs/04-engineering/event-contracts/local-delivery.md) | External notifications deferred |
+| 7 | QA | [Local benchmark and failure recovery](docs/09-portfolio/benchmarks.md) | No production claims |
+| 8 | DevOps | [Local packaged API rollback passed](docs/08-releases/rollback-plans/local-mvp.md) | Container runtime and remote release unverified |
+| 9 | Project lead | [Case study](docs/09-portfolio/case-study.md) and [demo script](docs/09-portfolio/demo.md) ready | [GitHub Actions](https://github.com/azmiman52/ReconcileAI/actions) |
+| 10 | Product owner | [Discovery brief](docs/00-project/discovery.md) ready | Approval before contacting anyone |
+
+The public repository contains synthetic examples. Cloud deployment, paid inference and real data are outside this release.

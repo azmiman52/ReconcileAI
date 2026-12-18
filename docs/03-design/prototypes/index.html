@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ReconcileAI | Settlement review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f1;color:#183630;font:15px/1.5 system-ui;font-variant-numeric:tabular-nums}
+header,nav,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{background:#123b34;color:white;padding:16px 5%}header strong{font-size:21px;letter-spacing:-1px}header strong span{color:#bef49b}header small{margin-left:auto}
+main{width:min(1260px,92%);margin:36px auto}h1,h2,p{margin:0 0 12px}h1{font-size:32px;letter-spacing:-1px}h2{font-size:19px}small,label{font-size:13px;font-weight:600}
+.stats,.work{display:grid;gap:16px;margin:22px 0}.stats{grid-template-columns:repeat(4,1fr)}.work{grid-template-columns:minmax(0,1.7fr) minmax(335px,1fr)}
+section,article,aside,details{padding:22px;background:white;border:1px solid #dce3dd;border-radius:16px;min-width:0}
+article b{display:block;font-size:clamp(18px,2vw,27px);letter-spacing:-.6px}article:first-child{background:#153f36;color:#c7faa4}
+table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:14px}td,th{padding:14px 8px;text-align:right;border-bottom:1px solid #e1e8e2}th{font-size:12px;color:#546b65}td:first-child,th:first-child,td:last-child,th:last-child{text-align:left}
+.active,.evidence{background:#edf7eb}.evidence{border-radius:10px;padding:14px;margin:16px 0}.warn{color:#90481d}.line{justify-content:space-between}
+button,select,textarea{font:inherit;border:1px solid #b8cac3;background:white;color:inherit;padding:8px 13px;border-radius:8px;cursor:pointer}
+button:hover,button[aria-pressed=true],.primary{background:#11614e;color:white}button:disabled{opacity:.45;cursor:default}textarea{width:100%;cursor:text}summary{cursor:pointer;font-weight:600}hr{border:0;border-top:1px solid #dce3dd;margin:18px 0}a{color:#11614e}
+@media(max-width:940px){.work{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}article,section,aside{padding:12px}main{margin:18px auto}}
+</style>
+<header><strong>⌁ Reconcile<span>AI</span></strong> / Demo Store <small>Interactive prototype · Synthetic data · No live AI</small></header>
+<main><div class="line"><div><small>01 DEC 2026 &nbsp; / &nbsp; RUN 001</small><h1>Settlement review</h1></div>
+<label>Preview as <select id="role"><option>Analyst</option><option>Reviewer</option><option>Admin</option></select></label></div>
+<div class="stats"><article>Auto-matched<b>20% · 1 of 5</b></article><article>Orders · IDR<b>2,205,000</b></article><article>Received · IDR<b>2,220,000</b></article><article>Open cases<b id="count">4</b></article></div>
+<div class="work"><section><div class="line"><h2>Order references</h2><nav><button id="all">All</button><button id="only">Open only</button></nav></div>
+<div style="overflow:auto"><table><thead><tr><th>Order</th><th>Expected</th><th>Received</th><th>Difference</th><th>Result</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p style="margin-top:16px">Difference = expected − received. A positive value is a shortfall.</p>
+<small>Source files · <a href="../../../packages/test-data/orders.csv">4 orders</a> and <a href="../../../packages/test-data/settlements.csv">5 settlements</a></small>
+</section><aside id="panel" aria-live="polite"></aside></div>
+<details open><summary>Activity log</summary><ol id="log"><li>Analyst imported 9 rows. Run 001 opened 4 cases.</li></ol></details>
+<p style="margin-top:18px">This review simulation resets on refresh. Role switching previews permissions only.</p></main>
+<script>
+const el=id=>document.getElementById(id), money=n=>n.toLocaleString('en-US');
+const groups=[
+['O1',100000,100000,'Matched','Order row 2 · S1, settlement row 2'],
+['O2',2000000,1970000,'Amount mismatch','Order row 3 · S2, settlement row 3'],
+['O3',75000,0,'Missing settlement','Order row 4 · No settlement'],
+['O4',30000,60000,'Ambiguous','Order row 5 · S3 and S4, settlement rows 4 and 5'],
+['O5',0,90000,'Missing order','No order · S5, settlement row 6']
+].map(([id,a,b,label,src],i)=>({id,a,b,label,src,open:i!==0,v:1}));
+let selected=groups[1],filter=false;
+function note(s){let item=document.createElement('li');item.textContent=new Date().toISOString()+' · '+s;el('log').append(item)}
+function draw(){
+ const r=el('role').value,g=selected;
+ el('count').textContent=groups.filter(x=>x.open).length;
+ el('all').setAttribute('aria-pressed',!filter);el('only').setAttribute('aria-pressed',filter);
+ el('rows').innerHTML=groups.filter(x=>!filter||x.open).map(x=>'<tr class="'+(x===g?'active':'')+'"><td><button data-id="'+x.id+'">'+x.id+'</button></td><td>'+money(x.a)+'</td><td>'+money(x.b)+'</td><td>'+money(x.a-x.b)+'</td><td class="'+(x.open?'warn':'')+'">'+x.label+(x.open?' · Open':x.id==='O1'?'':' · Resolved')+'</td></tr>').join('');
+ if(filter&&!groups.some(x=>x.open)){el('panel').textContent='No open cases. Choose All to view resolved items.';return}
+ let h='<small>REFERENCE '+g.id+'</small><h2>'+g.label+'</h2><p>'+g.src+'</p><div class="line">Difference <b>Rp'+money(g.a-g.b)+'</b></div>';
+ if(g.investigated)h+='<div class="evidence">'+(g.id==='O2'?'<b>Possible processing fee</b><p>1.5% of Rp2,000,000 equals Rp30,000. The settlement falls within the December agreement.</p><a href="../../../packages/test-data/DEMO-1.md">DEMO-1 §4.2</a>':'Insufficient evidence. Check the original records.')+'</div>';
+ if(g.open){
+ h+='<hr><p>Open · Version '+g.v+'</p>';
+ if(r==='Analyst')h+='<button class="primary" id="investigate">Investigate · simulation</button>';
+ if(r==='Reviewer')h+='<form><label>Decision reason<textarea required maxlength="300" rows="2"></textarea></label><nav><button class="primary">Approve</button><button>Reject</button></nav></form>';
+ else h+='<p>Only a reviewer can decide.</p>'
+ }else h+='<hr>'+(g.id==='O1'?'Automatically matched':'Resolved by reviewer');
+ el('panel').innerHTML=h;
+ if(el('investigate'))el('investigate').onclick=()=>{g.investigated=true;note('Analyst investigated '+g.id);draw()};
+ const form=document.querySelector('form');
+ if(form){
+ const input=form.querySelector('textarea');
+ input.oninput=()=>input.setCustomValidity('');
+ form.onsubmit=e=>{e.preventDefault();let reason=input.value.trim();
+ if(!reason){input.setCustomValidity('Enter a decision reason.');input.reportValidity();return}
+ g.open=e.submitter.textContent==='Reject';note('Reviewer · '+g.id+' v'+g.v+' · '+(g.open?'Rejected':'Approved')+' · '+reason+' · '+g.src+(g.investigated&&g.id==='O2'?' · DEMO-1 §4.2':''));g.v++;filter=false;draw()}
+ }
+}
+el('role').onchange=draw;el('rows').onclick=e=>{if(e.target.dataset.id){selected=groups.find(g=>g.id===e.target.dataset.id);draw()}};
+el('all').onclick=()=>{filter=false;draw()};el('only').onclick=()=>{filter=true;if(!selected.open)selected=groups.find(g=>g.open)||selected;draw()};draw();
+</script></html>

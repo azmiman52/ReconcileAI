@@ -1,0 +1,26 @@
+# ReconcileAI
+
+A local portfolio project for reconciling orders and payment settlements. The example merchant receives Rp1,970,000 against a Rp2,000,000 order. The difference is consistent with a fictional processing fee. A reviewer must verify the explanation before closing the case.
+
+**Start here** · [Product requirements](docs/01-product/PRD.md) · [Try the offline prototype](docs/03-design/prototypes/index.html) · [Local setup](docs/06-devops/local-setup.md) · [Progress](TASKS.md)
+
+[Case study](docs/09-portfolio/case-study.md) · [Local QA results](docs/07-qa/test-results/QA-20261219-002.md) · [Classifier evaluation](docs/05-ai/local-model.md) · [Benchmarks](docs/09-portfolio/benchmarks.md)
+
+Open the HTML file from disk for a simulated review. For the working application use [local setup](docs/06-devops/local-setup.md) and the [demo script](docs/09-portfolio/demo.md). The application imports paired CSVs, matches exact amounts, retrieves the fictional agreement, records reviewer decisions and exports the result. An optional Python classifier retrieves a clause. Java verifies the arithmetic and a human decides.
+
+## Project map
+
+| Area | Entry point |
+|---|---|
+| Planning | [Overview](docs/00-project/project-overview.md), [roadmap](docs/00-project/roadmap.md), [milestones](docs/00-project/milestones.md) |
+| Product | [Rules](docs/01-product/business-rules.md), [stories](docs/01-product/user-stories.md), [acceptance](docs/01-product/acceptance-criteria.md) |
+| Architecture | [System](docs/02-architecture/system-design.md), [ERD](docs/02-architecture/database-erd.md), [data flow](docs/02-architecture/data-flow.md), [security](docs/02-architecture/security-design.md) |
+| Experience | [Walkthrough](docs/03-design/user-flows.md), [design system](docs/03-design/design-system.md) |
+| Engineering | [API](docs/04-engineering/api-contracts/mvp.md), [events](docs/04-engineering/event-contracts/README.md), [database](docs/04-engineering/database/README.md), [standards](docs/04-engineering/coding-standards.md) |
+| AI | [Design](docs/05-ai/agent-design.md), [evaluation](docs/05-ai/evaluation-strategy.md), [prompts](docs/05-ai/prompt-management.md), [guardrails](docs/05-ai/guardrails.md) |
+| Operations | [Infrastructure](docs/06-devops/infrastructure.md), [monitoring](docs/06-devops/monitoring.md), [deployment](docs/06-devops/deployment-guide.md) |
+| QA | [Strategy](docs/07-qa/test-strategy.md), [acceptance tests](docs/07-qa/test-cases/mvp.md), [results](docs/07-qa/test-results/) |
+| Releases | [Changes](CHANGELOG.md), [release notes](docs/08-releases/release-notes/), [rollback plans](docs/08-releases/rollback-plans/) |
+| Portfolio | [Evidence register](docs/09-portfolio/engineering-achievements.md), [benchmarks](docs/09-portfolio/benchmarks.md) |
+
+Only synthetic examples belong here. No payment instructions or real bank data. All services and tests are local unless separately approved.

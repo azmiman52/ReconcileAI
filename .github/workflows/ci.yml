@@ -1,0 +1,43 @@
+name: Local application checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: reconcile
+          POSTGRES_PASSWORD: disposable-ci
+          POSTGRES_DB: reconcile_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U reconcile -d reconcile_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/verify-docs.py
+      - run: python3 services/ai-service/evaluate.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B -f services/core-api/pom.xml verify
+        env:
+          TEST_DATABASE_URL: jdbc:postgresql://localhost:5432/reconcile_test
+          TEST_DATABASE_USER: reconcile
+          TEST_DATABASE_PASSWORD: disposable-ci
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - working-directory: apps/web
+        run: |
+          npm ci
+          npm test
+          npm run build
