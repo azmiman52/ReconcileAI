@@ -13,12 +13,16 @@ jobs:
   qualify:
     if: inputs.authorize && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/integration.yml
-  deploy:
+  security:
     needs: qualify
+    uses: ./.github/workflows/platform.yml
+  deploy:
+    needs: security
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with: {persist-credentials: false}
       - uses: azure/setup-helm@v4
         with:
           version: v3.18.6
@@ -28,6 +32,7 @@ jobs:
       - name: Install and verify on isolated Kubernetes
         run: |
           cd infrastructure
+          trap 'jobs -pr | xargs -r kill; rm -f "$RUNNER_TEMP/pgpass"' EXIT
           test "$(kubectl config current-context)" = kind-reconcileai
           docker build -t "reconcile-api:$GITHUB_SHA" -f docker/api.Dockerfile ..
           docker build -t "reconcile-web:$GITHUB_SHA" -f docker/web.Dockerfile ..
@@ -36,6 +41,7 @@ jobs:
           umask 077
           openssl rand -hex 24 | tr -d '\n' > "$RUNNER_TEMP/pgpass"
           kubectl -n reconcileai create secret generic reconcile-db --from-file=password="$RUNNER_TEMP/pgpass"
+          rm -f "$RUNNER_TEMP/pgpass"
           kubectl -n reconcileai create configmap reconcile-realm --from-file=docker/reconcile-realm.json
           helm upgrade --install reconcileai helm/reconcileai -n reconcileai --atomic --wait --timeout 8m --set-string tag="$GITHUB_SHA"
           kubectl -n reconcileai get pods
@@ -45,3 +51,17 @@ jobs:
           curl --retry 15 --retry-all-errors --retry-delay 2 -fsS -o /dev/null http://localhost:18761/
           curl --retry 15 --retry-all-errors --retry-delay 2 -fsS -o /dev/null http://localhost:18762/realms/reconcile/.well-known/openid-configuration
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18760/api/v1/organizations)" = 401
+      - name: Rehearse configuration rollback on the same images and schema
+        run: |
+          test "$(kubectl config current-context)" = kind-reconcileai
+          helm upgrade reconcileai infrastructure/helm/reconcileai -n reconcileai --reuse-values --set-string revision=probe --atomic --wait --timeout 8m
+          test "$(kubectl -n reconcileai get deployment api -o go-template='{{index .spec.template.metadata.annotations "reconcileai/revision"}}')" = probe
+          helm rollback reconcileai 1 -n reconcileai --wait --timeout 8m
+          for app in api web; do
+            kubectl -n reconcileai rollout status deployment/"$app" --timeout=90s
+            test "$(kubectl -n reconcileai get deployment "$app" -o go-template='{{index .spec.template.metadata.annotations "reconcileai/revision"}}')" = local
+          done
+          kubectl -n reconcileai port-forward service/api 19760:18760 >/dev/null &
+          forward=$!
+          trap 'kill "$forward" 2>/dev/null || true' EXIT
+          curl --retry 10 --retry-all-errors --retry-delay 2 -sS -o /dev/null -w '%{http_code}' http://localhost:19760/api/v1/organizations | grep -qx 401

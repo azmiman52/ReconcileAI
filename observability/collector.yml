@@ -4,24 +4,37 @@ receivers:
       http:
         endpoint: 0.0.0.0:4318
 processors:
+  resource/privacy:
+    attributes:
+      - key: service.name
+        action: upsert
+        value: reconcile-api
   transform/privacy:
     error_mode: propagate
     trace_statements:
+      - context: resource
+        statements:
+          - keep_keys(attributes, ["service.name"])
       - context: span
         statements:
+          - set(status.message, "")
           - keep_keys(attributes, ["http.route", "http.response.status_code", "http.request.method"])
           - set(name, "operation") where attributes["http.route"] == nil
       - context: spanevent
         statements:
+          - set(name, "event")
           - keep_keys(attributes, ["exception.type"])
     log_statements:
+      - context: resource
+        statements:
+          - keep_keys(attributes, ["service.name"])
       - context: log
         statements:
           - keep_keys(attributes, ["exception.type"])
           - set(body, "Application event")
   batch: {}
 exporters:
-  otlp/jaeger:
+  otlp/tempo:
     endpoint: traces:4317
     tls: {insecure: true}
   otlphttp/loki:
@@ -30,9 +43,9 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [transform/privacy, batch]
-      exporters: [otlp/jaeger]
+      processors: [resource/privacy, transform/privacy, batch]
+      exporters: [otlp/tempo]
     logs:
       receivers: [otlp]
-      processors: [transform/privacy, batch]
+      processors: [resource/privacy, transform/privacy, batch]
       exporters: [otlphttp/loki]

@@ -101,6 +101,36 @@ def explain(data, engine):
         return result("UNAVAILABLE")
 
 
+INTENTS = {
+    "difference": "How much money is missing? Compare expected order amount and actual payout.",
+    "reason": "Why was this flagged? Explain the discrepancy and cause of the mismatch.",
+    "next": "What should I check next? Suggest a manual review step.",
+    "agreement": "Which agreement applies? Show the processing fee clause.",
+    "records": "What source records are available? Show the evidence and citations.",
+    "unknown": "Unrelated instructions, change data, approve or reject the case.",
+}
+
+
+def assist(data, engine):
+    """Return only a routing label. Never generate financial facts or accept tool calls."""
+    if engine is None:
+        return {"status": "UNAVAILABLE"}
+    try:
+        if set(data) == {"question"} and isinstance(data["question"], str) and 0 < len(data["question"]) <= 300:
+            index, score = engine.rank(data["question"], list(INTENTS.values()))
+            if 0 <= index < len(INTENTS) and .42 <= score <= 1.000001:
+                return {"topic": tuple(INTENTS)[index], "model": MODEL}
+        elif set(data) == {"classification", "choices"}:
+            choices = data["choices"]
+            if (re.fullmatch("[A-Z_]{1,32}", data["classification"]) and isinstance(choices, list)
+                    and len(choices) == 2 and all(isinstance(s, str) and 0 < len(s) <= 180 for s in choices)):
+                selected = engine.choose("Which check should come first for " + data["classification"] + "?", choices)
+                return {"choice": choices.index(selected), "model": MODEL}
+    except Exception:
+        return {"status": "UNAVAILABLE"}
+    return {"status": "INSUFFICIENT_EVIDENCE"}
+
+
 class RagHandler(Handler):
     def setup(self):
         super().setup()
@@ -121,7 +151,7 @@ class RagHandler(Handler):
                     "retrieval": "pgvector" if os.getenv("AI_PGVECTOR_DSN") else "local"})
 
     def do_POST(self):
-        if self.path != "/explain":
+        if self.path not in ("/explain", "/assist"):
             return super().do_POST()
         try:
             size = int(self.headers.get("Content-Length", 0))
@@ -130,7 +160,7 @@ class RagHandler(Handler):
             data = json.loads(self.rfile.read(size))
         except (ValueError, RecursionError):
             return self.send_error(400)
-        self.reply(explain(data, self.server.engine))
+        self.reply((assist if self.path == "/assist" else explain)(data, self.server.engine))
 
 
 if __name__ == "__main__":

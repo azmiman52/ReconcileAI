@@ -47,6 +47,28 @@ class Agreements {
             && result.path("model").asText().equals("smollm2-135m-int8+minilm-l6-v2");
     }
 
+    // Only allow locally configured inference. Fail back to static review guidance.
+    JsonNode assist(Object payload) {
+        if(enabled && investigationsEnabled) {
+            try {
+                var request=HttpRequest.newBuilder(endpoint.resolve("/assist")).timeout(Duration.ofSeconds(5))
+                    .header("Content-Type","application/json")
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(payload))).build();
+                var response=client.send(request,HttpResponse.BodyHandlers.ofInputStream());
+                try(var body=response.body()) {
+                    var bytes=body.readNBytes(1025);
+                    if(response.statusCode()==200 && bytes.length<=1024) {
+                        var reply=json.readTree(bytes);
+                        if(reply!=null && CaseAssistant.MODEL.equals(reply.path("model").asText())) return reply;
+                    }
+                }
+            } catch(InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch(java.io.IOException ignored) { /* optional sidecar */ }
+        }
+        return com.fasterxml.jackson.databind.node.MissingNode.getInstance();
+    }
+
     Evidence.Finding investigate(UUID org,List<Matching.Row> rows,Evidence evidence) {
         if(!investigationsEnabled) return Evidence.unavailable();
         var selected=current(org);

@@ -14,10 +14,14 @@ services:
     command: ["--config=/etc/collector.yml"]
     volumes: ["../../observability/collector.yml:/etc/collector.yml:ro"]
   traces:
-    image: jaegertracing/all-in-one:1.68.0
-    environment:
-      COLLECTOR_OTLP_ENABLED: "true"
-      MEMORY_MAX_TRACES: "2000"
+    image: grafana/tempo:2.7.2
+    command: ["-config.file=/etc/tempo.yml"]
+    volumes: ["../../observability/tempo.yml:/etc/tempo.yml:ro"]
+  alerts:
+    image: prom/alertmanager:v0.28.1
+    command: ["--config.file=/etc/alerts.yml"]
+    volumes: ["../../observability/alertmanager.yml:/etc/alerts.yml:ro"]
+    ports: ["127.0.0.1:18768:9093"]
   logs:
     image: grafana/loki:3.5.1
     command: ["-config.file=/etc/loki/local-config.yaml"]

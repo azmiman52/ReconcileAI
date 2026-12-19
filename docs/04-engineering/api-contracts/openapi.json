@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ReconcileAI",
-    "version": "2.0.0",
+    "version": "3.0.0",
     "description": "Synthetic reconciliation demo. Amounts are decimal strings. Reuse an Idempotency-Key only for identical retries."
   },
   "servers": [
@@ -1215,6 +1215,407 @@
           }
         }
       }
+    },
+    "/organizations/{org}/cases/{id}/questions": {
+      "post": {
+        "operationId": "askCase",
+        "summary": "Ask a read-only question about the latest investigation",
+        "description": "Access: Members.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Question"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organizations/{org}/runs/{run}/analytics": {
+      "get": {
+        "operationId": "runAnalytics",
+        "summary": "Summarize every group in a run",
+        "description": "Access: Members.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analytics"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/organizations/{org}/review-rule": {
+      "get": {
+        "operationId": "reviewRule",
+        "summary": "Read the current priority threshold",
+        "description": "Access: Members.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateReviewRule",
+        "summary": "Set the priority threshold with optimistic concurrency",
+        "description": "Access: ADMIN.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRule"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organizations/{org}/report-schedules": {
+      "get": {
+        "operationId": "reportSchedules",
+        "summary": "List recurring summaries",
+        "description": "Access: Members.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReportSchedule"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "scheduleReport",
+        "summary": "Schedule recurring snapshots of one run",
+        "description": "Access: ANALYST.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportSchedule"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleReport"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organizations/{org}/report-schedules/{id}/cancel": {
+      "post": {
+        "operationId": "cancelReport",
+        "summary": "Cancel a recurring snapshot schedule",
+        "description": "Access: ANALYST.",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportSchedule"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1471,7 +1872,8 @@
               "AMBIGUOUS",
               "PARTIAL",
               "REFUND_REVIEW",
-              "AMOUNT_MISMATCH"
+              "AMOUNT_MISMATCH",
+              "CHARGEBACK_REVIEW"
             ]
           },
           "state": {
@@ -1749,7 +2151,8 @@
             "enum": [
               "POSSIBLE_FEE",
               "INSUFFICIENT_EVIDENCE",
-              "UNAVAILABLE"
+              "UNAVAILABLE",
+              "REVIEW_REQUIRED"
             ]
           },
           "summary": {
@@ -1770,6 +2173,9 @@
           "elapsedMicros": {
             "type": "integer",
             "minimum": 0
+          },
+          "activeClause": {
+            "type": "string"
           }
         },
         "required": [
@@ -2046,6 +2452,245 @@
           "target",
           "occurredAt",
           "mailState"
+        ],
+        "additionalProperties": false
+      },
+      "Question": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "investigationId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "question",
+          "version",
+          "investigationId"
+        ],
+        "additionalProperties": false
+      },
+      "Answer": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUPPORTED",
+              "INSUFFICIENT_EVIDENCE",
+              "UNAVAILABLE"
+            ]
+          },
+          "answer": {
+            "type": "string"
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "engine": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "answer",
+          "evidenceRefs",
+          "engine",
+          "topic"
+        ],
+        "additionalProperties": false
+      },
+      "ReviewRule": {
+        "type": "object",
+        "properties": {
+          "thresholdIdr": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,11}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "thresholdIdr",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "Analytics": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "matched": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "open": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "resolved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "highPriority": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "chargebacks": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "expectedIdr": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "receivedIdr": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "differenceIdr": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "thresholdIdr": {
+            "type": "string",
+            "pattern": "^-?[0-9]+$"
+          },
+          "ruleVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "byClassification": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "highPriorityCaseIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "runId",
+          "total",
+          "matched",
+          "open",
+          "resolved",
+          "highPriority",
+          "chargebacks",
+          "expectedIdr",
+          "receivedIdr",
+          "differenceIdr",
+          "thresholdIdr",
+          "ruleVersion",
+          "byClassification",
+          "highPriorityCaseIds"
+        ],
+        "additionalProperties": false
+      },
+      "ScheduleReport": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8760
+          },
+          "due": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "runId",
+          "intervalHours",
+          "due"
+        ],
+        "additionalProperties": false
+      },
+      "ReportSchedule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8760
+          },
+          "nextDue": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "CANCELLED"
+            ]
+          },
+          "reportCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lastReport": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Analytics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "runId",
+          "intervalHours",
+          "nextDue",
+          "state",
+          "reportCount",
+          "lastReport"
         ],
         "additionalProperties": false
       }

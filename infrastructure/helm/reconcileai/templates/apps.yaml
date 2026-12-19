@@ -1,6 +1,12 @@
 {{- if not (regexMatch "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$" (toString .Values.tag)) }}
 {{- fail "Invalid local image tag" }}
 {{- end }}
+{{- if and .Values.registryMode (not (regexMatch "^[a-f0-9]{40}$" (toString .Values.revision))) }}
+{{- fail "Select a qualified release revision" }}
+{{- end }}
+{{- if and .Values.registryMode (eq .Values.digests.api .Values.digests.web) }}
+{{- fail "Expected distinct API and web digests" }}
+{{- end }}
 {{- range $name, $svc := .Values.services }}
 ---
 apiVersion: v1
@@ -25,7 +31,9 @@ spec:
   {{- if $svc.storage }}
   serviceName: {{ $name }}
   {{- end }}
+  {{- if or $svc.storage (not $.Values.autoscale) }}
   replicas: 1
+  {{- end }}
   selector:
     matchLabels:
       app: {{ $name }}
@@ -36,7 +44,7 @@ spec:
         app: {{ $name }}
         release: {{ $.Release.Name }}
       annotations:
-        reconcileai/revision: {{ $.Values.revision | quote }}
+        reconcileai/revision: {{ if $svc.storage }}"stateful"{{ else }}{{ $.Values.revision | quote }}{{ end }}
     spec:
       automountServiceAccountToken: false
       {{- if eq $name "identity" }}
@@ -50,9 +58,24 @@ spec:
       containers:
         - name: {{ $name }}
           {{- if $svc.localImage }}
+          {{- if $.Values.registryMode }}
+          {{- $digest := index $.Values.digests $name | default "" }}
+          {{- if not (regexMatch "^sha256:[a-f0-9]{64}$" $digest) }}
+          {{- fail (printf "Missing or invalid %s image digest" $name) }}
+          {{- end }}
+          image: {{ printf "ghcr.io/azmiman52/reconcileai/%s@%s" $name $digest | quote }}
+          imagePullPolicy: IfNotPresent
+          {{- else }}
           image: {{ printf "%s:%s" $svc.localImage (toString $.Values.tag) | quote }}
           imagePullPolicy: Never
+          {{- end }}
+          resources:
+            requests: {cpu: 200m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
           securityContext:
+            runAsNonRoot: true
+            runAsUser: {{ if eq $name "web" }}1000{{ else }}10001{{ end }}
+            seccompProfile: {type: RuntimeDefault}
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
           {{- else }}

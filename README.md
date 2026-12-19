@@ -1,5 +1,13 @@
 # ReconcileAI
 
+## Version 3 · Local release candidate
+
+[Public v2 demo](https://azmiman52.github.io/ReconcileAI/) · [Run v3 locally](docs/09-portfolio/v3-demo.md) · [Scope](docs/01-product/v3.md) · [QA](docs/07-qa/test-results/v3.md) · [Platform](docs/06-devops/v3-platform.md)
+
+A payment can be short because of fees, incomplete installments or reversals. ReconcileAI compares source rows using exact IDR integers, flags discrepancies and leaves the final decision with a reviewer. The local investigation assistant can explain the evidence, suggest a bounded next check and decline unsupported questions.
+
+The v3 workspace adds explicit chargebacks, versioned review priorities, snapshot reports and local Windows OCR with analyst confirmation. The public v2 demo runs in the browser with synthetic data and prepared responses. The live models run separately on your machine.
+
 ## Version 2 · Local preview
 
 [Try the v2 workflow](docs/09-portfolio/v2-demo.md) · [Extended formats](docs/01-product/v2.md) · [Local LLM](docs/05-ai/offline-rag.md) · [Infrastructure profiles](docs/06-devops/v2-platform.md) · [Verification](docs/07-qa/test-results/v2.md)

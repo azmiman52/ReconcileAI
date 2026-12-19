@@ -1,0 +1,60 @@
+name: Opt-in release candidate
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Authorize publishing API and web images to GHCR
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+jobs:
+  foundation:
+    if: inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'azmiman52/ReconcileAI'
+    uses: ./.github/workflows/ci.yml
+  qualify:
+    needs: foundation
+    uses: ./.github/workflows/integration.yml
+  security:
+    needs: qualify
+    uses: ./.github/workflows/platform.yml
+  publish:
+    needs: security
+    runs-on: ubuntu-24.04
+    environment: registry
+    permissions:
+      contents: read
+      packages: write
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Build and scan both candidates before publishing either
+        run: |
+          for service in api web; do
+            tag="ghcr.io/azmiman52/reconcileai/$service:$GITHUB_SHA"
+            docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$tag" -f "infrastructure/docker/$service.Dockerfile" .
+            docker save "$tag" -o "$RUNNER_TEMP/$service.tar"
+            docker run --rm -v "$RUNNER_TEMP/$service.tar:/image.tar:ro" aquasec/trivy:0.64.1 image --input /image.tar --severity HIGH,CRITICAL --exit-code 1
+          done
+      - name: Publish immutable manifest references
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          export DOCKER_CONFIG="$RUNNER_TEMP/ghcr"
+          mkdir -m 700 "$DOCKER_CONFIG"
+          trap 'docker logout ghcr.io; rm -f "$DOCKER_CONFIG/config.json"' EXIT
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for service in api web; do
+            tag="ghcr.io/azmiman52/reconcileai/$service:$GITHUB_SHA"
+            docker push "$tag"
+            digest=$(docker image inspect "$tag" --format '{{index .RepoDigests 0}}')
+            test "${digest%@*}" = "${tag%:*}"
+            echo "${digest#*@}" > "$RUNNER_TEMP/$service.digest"
+          done
+          node infrastructure/gitops/release.mjs "$GITHUB_SHA" "$(cat "$RUNNER_TEMP/api.digest")" "$(cat "$RUNNER_TEMP/web.digest")" > release.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.sha }}
+          path: release.json

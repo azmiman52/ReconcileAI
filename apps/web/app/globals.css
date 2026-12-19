@@ -276,3 +276,18 @@ dialog{padding-bottom:max(32px,env(safe-area-inset-bottom))}
 .ring small{font-size:.64rem}
 .app .resultRows table{white-space:normal}
 }
+
+.insights,.questions,.scan{margin:16px 0}
+.report,.questions,.scan{padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.report{margin-top:12px}
+summary{cursor:pointer;min-height:44px;line-height:1.5;padding:10px 0;font-weight:600;color:var(--mint)}
+.questions small,.statBlock strong,.statBlock small{display:block}
+.questions .actions{margin:14px 0}
+.questions .actions button{font-size:.82rem}
+.questions label{flex:1 1 220px}
+.statBlock strong{font-size:1.25rem;margin-bottom:10px}
+.trends{display:grid;grid-template-columns:1fr 2fr;gap:24px;padding-top:10px}
+.barRow{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:center;margin:12px 0}
+.barRow progress{width:100%;accent-color:var(--mint)}
+.scan code{display:block;background:var(--bg);padding:12px}
+@media(max-width:650px){.trends{grid-template-columns:minmax(0,1fr);gap:10px}.questions button{white-space:normal}.statBlock{display:grid;grid-template-columns:1fr 1fr;gap:6px}.barRow{font-size:.82rem}}

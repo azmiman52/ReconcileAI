@@ -292,18 +292,50 @@ public class ReconciliationController {
         // No organization lock or open JDBC transaction while the local model runs.
         long start=System.nanoTime();
         var finding="AMOUNT_MISMATCH".equals(input.item.classification)?agreements.investigate(org,input.sources,evidence):
-            new Evidence.Finding("INSUFFICIENT_EVIDENCE","Resolve missing or ambiguous records first.",List.of());
+            CaseAssistant.inspect(input.item,input.sources,agreements);
         return tx.execute(t->{
             String actor=authorize(org,jwt,"ANALYST");
             return once(org,actor,operation,key,request,()->{
                 active(org,id,request.version);
                 if(!input.terms.equals(agreements.current(org))) throw error(409);
                 var response=Map.of("investigationId",UUID.randomUUID(),"version",request.version,
-                    "status",finding.status(),"summary",finding.summary(),"evidenceRefs",finding.evidenceRefs(),
+                    "activeClause",activeClause(org),"status",finding.status(),"summary",finding.summary(),"evidenceRefs",finding.evidenceRefs(),
                     "engine",finding.engine(),"confidence",finding.confidence(),"elapsedMicros",(System.nanoTime()-start)/1000);
                 events.append(org,actor,"INVESTIGATE",id.toString(),encode(response));
                 return response;
             });
+        });
+    }
+
+    record Question(String question,int version,UUID investigationId) {}
+    @PostMapping("/cases/{id}/questions")
+    @Transactional(propagation=Propagation.NOT_SUPPORTED)
+    public CaseAssistant.Answer ask(@PathVariable UUID org,@PathVariable UUID id,@AuthenticationPrincipal Jwt jwt,
+                                    @RequestBody Question request) {
+        if(request.question==null || request.question.isBlank() || request.question.length()>300 ||
+            request.investigationId==null || request.version<1) throw error(400);
+        authorize(org,jwt,null);
+        item(org,id);
+        // The semantic router sees the question only. It cannot provide facts, citations or actions.
+        String predicted="";
+        if(!"unknown".equals(CaseAssistant.topic(request.question,""))) {
+            predicted=agreements.assist(Map.of("question",request.question)).path("topic").asText();
+        }
+        final String route=predicted;
+        var snapshot=new org.springframework.transaction.support.TransactionTemplate(tx.getTransactionManager());
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(Isolation.REPEATABLE_READ.value());
+        return snapshot.execute(t->{
+            authorize(org,jwt,null);
+            var current=item(org,id);
+            var latest=db.sql("SELECT detail FROM ledger_event WHERE org=? AND target=? AND action='INVESTIGATE' ORDER BY seq DESC LIMIT 1")
+                .params(org,id.toString()).query((rs,n)->decode(rs.getString(1),JsonNode.class)).optional()
+                .orElseThrow(()->error(409));
+            String clause=activeClause(org);
+            if(current.version!=request.version ||
+                !request.investigationId.toString().equals(latest.path("investigationId").asText()) ||
+                !clause.equals(latest.path("activeClause").asText())) throw error(409);
+            return CaseAssistant.answer(request.question,route,current,sources(org,current),latest,clause);
         });
     }
 

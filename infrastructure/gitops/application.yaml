@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: reconcileai
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/azmiman52/ReconcileAI.git
+    targetRevision: main
+    path: infrastructure/helm/reconcileai
+    helm:
+      valueFiles: [release.json]
+      parameters:
+        - name: registryMode
+          value: "true"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: reconcileai
+  syncPolicy:
+    syncOptions: ["Prune=false", "RespectIgnoreDifferences=true"]
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers: [/spec/replicas]

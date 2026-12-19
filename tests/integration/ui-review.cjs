@@ -51,7 +51,9 @@ await a.getByText(/^DONE/).waitFor();await click(a,'Refresh runs');await a.getBy
 assert.deepEqual(await a.locator('.legend b').allTextContents(),['2','0','5']);
 await check(a,'runs');await click(a,'View FEE1');await a.getByText('Case FEE1').waitFor();
 await a.keyboard.press('Escape');await a.waitForSelector('dialog',{state:'hidden'});
-assert.equal(await a.evaluate(()=>document.activeElement.textContent),'View FEE1');
+// The native dialog closes before its queued close event restores focus.
+await a.waitForFunction(()=>document.activeElement?.matches('button') &&
+  document.activeElement.textContent==='View FEE1',null,{timeout:1500});
 await click(a,'View FEE1');await click(a,'Investigate');await a.getByText(/Local model · smollm2/).waitFor();
 await check(a,'realAI');await a.mouse.click(30,150);await a.waitForSelector('dialog',{state:'hidden'});
 await click(r,'Open reconciliation');await click(r,'View FEE1');await r.getByLabel("Reason").fill('Synthetic agreement verified');await r.getByLabel('DEMO-1 §4.2').check();await click(r,'Approve');

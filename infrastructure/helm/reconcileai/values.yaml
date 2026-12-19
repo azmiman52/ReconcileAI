@@ -1,4 +1,7 @@
 tag: local
+registryMode: false
+autoscale: false
+digests: {}
 revision: local
 databaseSecret: reconcile-db
 realmConfig: reconcile-realm
