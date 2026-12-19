@@ -24,19 +24,32 @@ const server=http.createServer((req,res)=>{
  assert.equal(resp.status(),200);
  await p.getByRole('heading',{name:'Settlement review'}).waitFor();
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await click("View O2");
+ const panel=p.getByRole("dialog",{name:"Case review"});
+ const bounds=await panel.boundingBox();
+ await p.mouse.click(bounds.x+5,100);
+ assert.ok(await panel.isVisible());
+ if(width===1280){
+   assert.ok(bounds.x>0);
+   await p.mouse.click(bounds.x/2,100);
+   await panel.waitFor({state:"hidden"});
+   await click("View O2");
+ }
+ await p.keyboard.press("Escape");
+ await panel.waitFor({state:"hidden"});
  await click("View O2");await click("Investigate");
  await p.getByText(/orders:3 · settlements:3 · DEMO-1/).waitFor();
  await click('Reviewer');
  await p.getByLabel("Reason").fill("Verified synthetic agreement");
  await p.getByLabel('DEMO-1 §4.2').check();await click('Approve');
  await p.getByText(/Case resolved/).waitFor();
- const downloading=p.waitForEvent("download"); await click("Export CSV");
+ await click('Close case'); const downloading=p.waitForEvent("download"); await click("Export CSV");
  const csv=fs.readFileSync(await (await downloading).path(),'utf8');assert.match(csv,/O2,.*RESOLVED/);
  await p.getByLabel('Sample run').selectOption("1");
  await click('View FEE1');await click('Investigate');
  await p.getByText(/orders:7 · settlements:9/).waitFor();
- await click("Reset demo");
- await p.getByText("View O2").waitFor();
+ await click('Close case'); await click('Reset demo');
+ await p.getByRole('button',{name:'View O2'}).waitFor();
  console.log(width,resp.status(),p.url(),'PASS');await p.close();
  }
  assert.deepEqual(errors,[]);
