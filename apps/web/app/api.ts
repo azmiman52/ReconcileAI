@@ -20,7 +20,7 @@ export type Review = Group & {
   sources: { file: string; record: number; orderId: string; settlementId: string | null; amountIdr: string; date: string; ref: string;
     currency?:string; originalAmount?:string; rate?:string; kind?:string }[];
   decisions: { action: string; reason: string; version: number; evidenceRefs: string[] }[];
-  investigations: { investigationId: string; summary: string; status: string; evidenceRefs: string[]; engine?: string }[];
+  investigations: { investigationId: string; summary: string; status: string; evidenceRefs: string[]; engine?: string; confidence?: string }[];
 };
 export type Decision = { version: number; action: "APPROVE" | "REJECT"; reason: string; evidenceRefs: string[] };
 export type Audit = Page<{ actor: string; action: string; target: string; at: string; detail: string }>;

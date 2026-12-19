@@ -52,6 +52,7 @@ const files=async p=>{
   await click(analyst,'Investigate');
   await analyst.getByText(/Local model · smollm2/).waitFor();
   await analyst.getByText(/orders:3 · settlements:3 · STORE v1/).waitFor();
+  await click(analyst,'Close case');
   await click(analyst,'Notifications');
   await analyst.getByText(/^RUN ·/).waitFor();
   await click(analyst,'Audit history');
@@ -85,8 +86,9 @@ const files=async p=>{
     await analyst.locator('input[name='+side+']').setInputFiles('packages/test-data/v2/'+side+'.csv');
   await click(analyst,'Import pair');
   await click(analyst,'Start run');
-  await analyst.getByText('2 of 7 groups',{exact:true}).waitFor();
-  await analyst.getByRole('row').filter({hasText:'REFUND REVIEW'}).waitFor();
+  await analyst.getByText('Reconciliation status · 7 groups',{exact:true}).waitFor();
+  assert.equal(await analyst.locator('.legend b').first().innerText(),'2');
+  await analyst.getByRole('row').filter({hasText:'Refund review'}).waitFor();
   await click(analyst,'View INV1234');
   await analyst.getByText(/manual review · INV1235/).waitFor();
   console.log('PASS v2 fixture, FX, installments, refunds and fuzzy suggestions');

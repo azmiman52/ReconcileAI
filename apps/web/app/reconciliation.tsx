@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type Audit, type createApi, type Groups, type ImportResult, type Organization, type Review, type Run } from "./api";
+import {Icon,Overview} from "./dashboard";
 import { CaseReview, idr } from "./case-review";
 import type { Job, Terms, Notice } from "./api";
 
@@ -28,7 +29,8 @@ export default function Reconciliation({ org, api, close, expire }: {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [blocked, setBlocked] = useState(false);
-  const casePanel = useRef<HTMLDivElement>(null);
+  const casePanel = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
   const attempts = useRef(new Map<string,string>());
   const started = useRef(false);
 
@@ -82,7 +84,13 @@ export default function Reconciliation({ org, api, close, expire }: {
   }, []);
 
   useEffect(() => {
-    if (item) casePanel.current?.focus();
+    const panel = casePanel.current;
+    if (!item || !panel) return;
+    if (!panel.open) {
+      if (panel.showModal) panel.showModal();
+      else panel.setAttribute("open", "");
+    }
+    panel.scrollTop = 0;
   }, [item]);
 
   async function reloadCase(id: string) {
@@ -109,18 +117,28 @@ export default function Reconciliation({ org, api, close, expire }: {
   const caseId = item?.caseId;
   const rows = groups?.items;
   return <div className="dashboard">
+    <aside>
+      <small className="caption">Workspace</small>
+      <nav>
+        {!blocked && <>
+          <button disabled={busy} aria-current={!audit?"page":undefined} onClick={()=>{
+            if(audit) void perform(async()=>{setAudit(undefined);await refresh(selected?.runId)});
+            else document.getElementById("runs")?.scrollIntoView();
+          }}><Icon name="grid"/>{audit?"Back to runs":"Settlements"}</button>
+          {!audit && org.role==="ANALYST" && <a href="#import"><Icon name="in"/>Import files</a>}
+          {!audit && <a href="#operations"><Icon name="box"/>Workspace activity</a>}
+          <button disabled={busy} aria-current={audit?"page":undefined} onClick={()=>perform(findEvents)}><Icon name="clock"/>Audit history</button>
+        </>}
+        <button disabled={busy} onClick={close}><Icon name="store"/>Organizations</button>
+      </nav>
+    </aside>
+    <div className="content">
     <div className="head">
-      <div><span className="eyebrow">{org.name} · {org.role}</span><h1>Reconciliation</h1></div>
-      <div className="actions">
-        <button disabled={busy} onClick={close}>Organizations</button>
-        {!blocked && <button disabled={busy} aria-pressed={!!audit} onClick={() => perform(async () => {
-          if (audit) { setAudit(undefined); await refresh(selected?.runId); }
-          else await findEvents();
-        })}>{audit ? "Back to runs" : "Audit history"}</button>}
-      </div>
+      <div><span className="eyebrow">{org.name} · {org.role}</span><h1>{audit?"Activity log":"Settlement review"}</h1></div>
+      {!audit && !blocked && groups && selected && <button className="primary" disabled={busy} onClick={() => perform(() => download(selected.runId))}><Icon name="download"/>Export CSV</button>}
     </div>
-    <div role="status" className="feedback">{busy ? "Working…" : message}</div>
-    {error && <p role="alert">{error}</p>}
+    {!item && <div role="status" className="feedback">{busy ? "Working…" : message}</div>}
+    {error && (!item || blocked) && <p role="alert">{error}</p>}
     {!blocked && <fieldset disabled={busy} className="board" aria-label="Reconciliation workspace">
       {audit ? <section>
         <div className="head">
@@ -134,11 +152,13 @@ export default function Reconciliation({ org, api, close, expire }: {
           <button className="primary">Search history</button>
         </form>
         <p>Showing {events?.length} loaded events · Actor {auditFilter[0] || "all"} · Target {auditFilter[1] || "all"}</p>
-        <div className="scroll" tabIndex={0} role="region" aria-label="Audit events">
+        <div className="scroll audit" tabIndex={0} role="region" aria-label="Audit events">
           <table>
             <thead><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
             <tbody>{events?.map((event,i) => <tr key={i}>
-              <td>{event.at}</td><td>{event.actor}</td><td>{event.action}</td><td>{event.target}</td><td>{event.detail}</td>
+              <td data-label="Timestamp"><time dateTime={event.at}>{Number.isNaN(Date.parse(event.at)) ? event.at : new Date(event.at).toLocaleString()}</time></td>
+              <td data-label="Actor">{event.actor}</td><td data-label="Action">{event.action}</td>
+              <td data-label="Target">{event.target}</td><td data-label="Detail">{event.detail}</td>
             </tr>)}</tbody>
           </table>
         </div>
@@ -148,7 +168,70 @@ export default function Reconciliation({ org, api, close, expire }: {
           setAudit({ ...next, items: audit.items.concat(next.items) });
         })}>Load more events</button>}
       </section> : <>
-        <section>
+        <section id="runs">
+          <div className="head">
+            <h2>Run overview</h2>
+            <button onClick={() => perform(() => refresh(selected?.runId))}>Refresh runs</button>
+          </div>
+          {!runs.length && !busy && !error && <p>No runs yet. An analyst can import a pair and start reconciliation.</p>}
+          {runs.length > 0 && <label className="chooseRun">Run · newest first
+            <select title={selected?.runId} value={selected?.runId} onChange={event => {
+              const next = runs.find(r => r.runId === event.target.value);
+              void perform(() => load(next));
+            }}>
+              {runs.map(run => <option key={run.runId} value={run.runId}>{run.status} · {run.ruleVersion} · {run.runId}</option>)}
+            </select>
+          </label>}
+          {groups && selected && <>
+            <Overview expected={groups.expectedIdr} received={groups.receivedIdr} difference={BigInt(groups.differenceIdr)}
+              open={groups.open} matches={groups.matched} total={groups.total}/>
+            <small>Totals and CSV exports include every order in this run.</small>
+            <div className="head filters">
+              <form className="filters" onSubmit={event=>{
+                event.preventDefault();
+                setFilter(search.trim());
+                void perform(()=>load(selected,[],search.trim()));
+              }}>
+                <label>Order reference<input value={search} placeholder="Case-sensitive ID" maxLength={64} onChange={event=>setSearch(event.target.value)}/></label>
+                <button className="primary">Search all pages</button>
+              </form>
+              <label className="check"><input type="checkbox" checked={openOnly} onChange={event => {
+                const checked=event.target.checked;
+                setOpenOnly(checked);
+                void perform(()=>load(selected,[],filter,checked));
+              }} />Open cases only</label>
+              {(filter || openOnly) && <button onClick={() => {
+                setSearch(""); setFilter(""); setOpenOnly(false);
+                void perform(() => load(selected, [], "", false));
+              }}>Clear filters</button>}
+
+            </div>
+            <div className="scroll resultRows" tabIndex={0} role="region" aria-label="Run groups">
+              <table>
+                <caption>{filter && <>Order contains “{filter}” · </>}{openOnly && "Open only · "}Amounts in IDR · Difference = expected − received</caption>
+                <thead><tr><th>Order</th><th className="num">Expected</th><th className="num">Received</th><th className="num">Difference</th><th>Classification</th><th>State</th><th>Case</th></tr></thead>
+                <tbody>{rows?.map(g => <tr key={g.orderId} className={caseId && caseId === g.caseId ? "current" : ""}>
+                  <th>{g.orderId}</th><td data-label="Expected" className="num">{idr(g.expectedIdr)}</td><td data-label="Received" className="num">{idr(g.receivedIdr)}</td>
+                  <td data-label="Difference" className={"num "+(BigInt(g.differenceIdr)>0n?"short":BigInt(g.differenceIdr)<0n?"extra":"zero")}>{idr(g.differenceIdr)}</td><td>{g.classification[0]+g.classification.slice(1).toLowerCase().replaceAll("_"," ")}</td>
+                  <td><span className={"badge "+g.state}>{g.state==="OPEN"?"Open":g.state==="RESOLVED"?"Resolved":"Matched"}</span></td>
+                  <td>{g.caseId ? <button onClick={e => {
+                    trigger.current=e.currentTarget;
+                    void perform(async () => {
+                    setItem(undefined);
+                    setItem(await api.review(g.caseId!));
+                  });}}>View {g.orderId}</button> : "No case"}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+            {!rows?.length && <p>No matching groups on this page.</p>}
+            <div className="actions">
+              {cursors.length > 0 && <button onClick={() => perform(() => load(selected, cursors.slice(0,-1)))}>Previous page</button>}
+              <small>Page {cursors.length+1}</small>
+              {groups.nextCursor && <button onClick={() => perform(() => load(selected, [...cursors, groups.nextCursor!]))}>Next page</button>}
+            </div>
+          </>}
+        </section>
+        <section id="operations">
           <div className="head">
             <h2>Workspace activity</h2>
             <div className="actions">
@@ -185,7 +268,7 @@ export default function Reconciliation({ org, api, close, expire }: {
             </form>}
           </>}
         </section>
-        {org.role === "ANALYST" && <section>
+        {org.role === "ANALYST" && <section id="import">
           <h2>Import a pair</h2>
           <p id="fileTypes">Use synthetic CSV, single-sheet XLSX or text PDF containing CSV lines. Up to 10,000 rows and 5 MiB per file.</p>
           <form className="pair" onChange={() => { setPair(undefined); attempts.current.delete("import"); attempts.current.delete("schedule"); }} onSubmit={event => {
@@ -219,73 +302,15 @@ export default function Reconciliation({ org, api, close, expire }: {
             }, "Run loaded.")}>Start run</button>
           </div>}
         </section>}
-        <section>
-          <div className="head">
-            <h2>Run overview</h2>
-            <button onClick={() => perform(() => refresh(selected?.runId))}>Refresh runs</button>
-          </div>
-          {!runs.length && !busy && !error && <p>No runs yet. An analyst can import a pair and start reconciliation.</p>}
-          {runs.length > 0 && <label className="chooseRun">Run · newest first
-            <select value={selected?.runId} onChange={event => {
-              const next = runs.find(r => r.runId === event.target.value);
-              void perform(() => load(next));
-            }}>
-              {runs.map(run => <option key={run.runId} value={run.runId}>{run.runId} · {run.status} · {run.ruleVersion}</option>)}
-            </select>
-          </label>}
-          {groups && selected && <>
-            <div className="totals">
-              <div>Expected<strong>Rp{idr(groups.expectedIdr)}</strong></div>
-              <div>Received<strong>Rp{idr(groups.receivedIdr)}</strong></div>
-              <div>Difference<strong>Rp{idr(groups.differenceIdr)}</strong></div>
-              <div>Auto-matched<strong>{groups.total ? (groups.matched / groups.total).toLocaleString("en-US", {style:"percent",maximumFractionDigits:2}) : "—"}</strong><small>{groups.matched} of {groups.total} groups</small></div>
-              <div>Open cases<strong>{groups.open}</strong></div>
-            </div>
-            <p>Filters search all pages of the selected run. Totals and CSV exports always cover the full run.</p>
-            <div className="head filters">
-              <form className="filters" onSubmit={event=>{
-                event.preventDefault();
-                setFilter(search.trim());
-                void perform(()=>load(selected,[],search.trim()));
-              }}>
-                <label>Order reference<input value={search} placeholder="Case-sensitive partial match" maxLength={64} onChange={event=>setSearch(event.target.value)}/></label>
-                <button className="primary">Search all pages</button>
-              </form>
-              <label className="check"><input type="checkbox" checked={openOnly} onChange={event => {
-                const checked=event.target.checked;
-                setOpenOnly(checked);
-                void perform(()=>load(selected,[],filter,checked));
-              }} />Open cases only</label>
-              {(filter || openOnly) && <button onClick={() => {
-                setSearch(""); setFilter(""); setOpenOnly(false);
-                void perform(() => load(selected, [], "", false));
-              }}>Clear filters</button>}
-              <button onClick={() => perform(() => download(selected.runId))}>Export CSV</button>
-            </div>
-            <div className="scroll" tabIndex={0} role="region" aria-label="Run groups">
-              <table>
-                <caption>{filter && <>Order contains “{filter}” · </>}{openOnly && "Open only · "}Amounts in IDR · Difference = expected − received</caption>
-                <thead><tr><th>Order</th><th className="num">Expected</th><th className="num">Received</th><th className="num">Difference</th><th>Classification</th><th>State</th><th>Case</th></tr></thead>
-                <tbody>{rows?.map(g => <tr key={g.orderId} className={caseId && caseId === g.caseId ? "current" : ""}>
-                  <th>{g.orderId}</th><td className="num">{idr(g.expectedIdr)}</td><td className="num">{idr(g.receivedIdr)}</td>
-                  <td className="num">{idr(g.differenceIdr)}</td><td>{g.classification.replaceAll("_"," ")}</td>
-                  <td className={g.state === "OPEN" ? "amber" : ""}>{g.state || "—"}</td>
-                  <td>{g.caseId ? <button onClick={() => perform(async () => {
-                    setItem(undefined);
-                    setItem(await api.review(g.caseId!));
-                  })}>View {g.orderId}</button> : "No case"}</td>
-                </tr>)}</tbody>
-              </table>
-            </div>
-            {!rows?.length && <p>No matching groups on this page.</p>}
-            <div className="actions">
-              {cursors.length > 0 && <button onClick={() => perform(() => load(selected, cursors.slice(0,-1)))}>Previous page</button>}
-              <small>Page {cursors.length+1}</small>
-              {groups.nextCursor && <button onClick={() => perform(() => load(selected, [...cursors, groups.nextCursor!]))}>Next page</button>}
-            </div>
-          </>}
-        </section>
-        {item && caseId && <div tabIndex={-1} ref={casePanel}>
+        {item && caseId && <dialog ref={casePanel} aria-label="Case review" {...{closedby:busy?"none":"any"}}
+          onClose={()=>{
+            setItem(undefined);setMessage("");setError("");
+            (trigger.current?.isConnected ? trigger.current : document.querySelector<HTMLElement>(".resultRows"))?.focus();
+          }}>
+          <div className="head roles"><strong>{org.name} · {org.role}</strong>
+            <button className="icon" aria-label="Close case" onClick={()=>casePanel.current?.close()}><Icon name="close"/></button></div>
+          <div role="status">{busy?"Working…":message}</div>
+          {error && <p role="alert">{error}</p>}
           <CaseReview key={caseId + "-" + item.version} item={item} role={org.role}
             refresh={() => perform(() => reloadCase(caseId))}
             investigate={() => perform(async () => {
@@ -296,9 +321,9 @@ export default function Reconciliation({ org, api, close, expire }: {
               await keyed(caseId + JSON.stringify(decision), key => api.decide(caseId, decision, key));
               await reloadCase(caseId);
             }, "Decision recorded.")} />
-          {error && <p className="amber">{error}</p>}
-        </div>}
+        </dialog>}
       </>}
     </fieldset>}
+    </div>
   </div>;
 }

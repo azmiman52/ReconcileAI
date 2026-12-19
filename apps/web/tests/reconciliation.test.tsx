@@ -185,3 +185,37 @@ test("failed scheduled import shows an error without claiming it was queued", as
   expect(screen.queryByText(/Queued/)).toBeNull();
   expect(screen.queryByText("Recent imports")).toBeNull();
 });
+
+test("evidence distinguishes agreement relevance from unscored AI and superseded terms", async () => {
+  const finding = { investigationId:"model",engine:"rag/test",status:"POSSIBLE_FEE",confidence:"n/a",
+    summary:"Check the agreement", evidenceRefs:["orders:3","settlements:3","STORE v2"] };
+  reply([run]); reply(groups);
+  reply({...review, activeClause:"STORE v2", sources:[...review.sources,
+    {...review.sources[0],file:"settlements",ref:"settlements:3",amountIdr:"1970000"}],
+    investigations:[
+      {...finding, investigationId:"older", engine:"clause-nb-v1", confidence:"0.92", evidenceRefs:["orders:3","STORE v1"]},
+      finding,
+    ]});
+  open("REVIEWER");
+  await click("View O2");
+  await screen.findByText("Confidence not scored");
+  expect(screen.getByText("Historical evidence")).toBeTruthy();
+  expect(screen.getByText("Fee supported by records")).toBeTruthy();
+  expect(screen.getByText(/Clause relevance · 92%/)).toBeTruthy();
+  expect(screen.queryByLabelText("STORE v1")).toBeNull();
+  expect(screen.getByLabelText("STORE v2")).toBeTruthy();
+});
+
+test("an unavailable investigation still permits manual review with source rows", async () => {
+  reply([run]); reply(groups);
+  reply({...review, activeClause:"STORE v1", investigations:[
+    { investigationId:"offline", status:"UNAVAILABLE", summary:"Manual review required", evidenceRefs:[] }
+  ]});
+  open("REVIEWER");
+  await click("View O2");
+  await screen.findByText("Unavailable");
+  expect(screen.queryByLabelText("STORE v1")).toBeNull();
+  expect(screen.getByLabelText("orders:3")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Reason"), {target:{value:"Check the original row"}});
+  expect(screen.getByText("Reject").matches(":disabled")).toBe(false);
+});

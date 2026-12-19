@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import {Brand,Icon} from "./dashboard";
 import type Keycloak from "keycloak-js";
 import { destination, session } from "./session";
 import Reconciliation from "./reconciliation";
@@ -19,7 +20,7 @@ function Welcome({ auth }: { auth: Keycloak }) {
   return <section className="intro">
     <div className="introText">
       <span className="eyebrow">Workspace access</span>
-      <h1>Set up your reconciliation team.</h1>
+      <h1>Review every settlement.</h1>
       <p>Create a private organization or join a team. Your administrator manages who can investigate settlement differences and who can review them.</p>
       <div className="actions">
         <button className="primary" onClick={() => enter(false)}>Sign in <span aria-hidden>→</span></button>
@@ -27,7 +28,7 @@ function Welcome({ auth }: { auth: Keycloak }) {
       </div>
       {problem && <p role="alert">Could not open local sign-in. Check Keycloak and try again.</p>}
     </div>
-    <aside className="introSide">
+    <div className="introSide card">
       <h2>Three roles, separate duties</h2>
       {[
         ["Admin", "Manage the team and its permissions."],
@@ -37,7 +38,7 @@ function Welcome({ auth }: { auth: Keycloak }) {
         <span aria-hidden>0{i+1}</span><div><strong>{label}</strong><p>{text}</p></div>
       </div>)}
       <small>Local preview · Synthetic records only</small>
-    </aside>
+    </div>
   </section>;
 }
 
@@ -186,25 +187,28 @@ function Workspace({ auth, expire }: { auth: Keycloak; expire: () => void }) {
 }
 
 export default function Page() {
+  const [light,setLight] = useState(false);
   const [client, setClient] = useState<Keycloak>();
   const [failed, setFailed] = useState(false);
   const [expired, setExpired] = useState(false);
   useEffect(() => { session().then(setClient).catch(() => setFailed(true)); }, []);
   const signedIn = client?.authenticated && !expired;
-  return <>
-    <header><div className="wrap">
-      <strong className="logo"><span aria-hidden>≋</span> Reconcile<span>AI</span></strong>
-      <small>Local demo · Synthetic data only</small>
+  return <div className={light?"shell app light":"shell app"}>
+    <a href="#main" className="skip">Skip to workspace</a>
+    <header>
+      <Brand/>
+      <div><small className="live">Local preview · Synthetic data</small>
+      <button className="icon" aria-label={light?"Use dark mode":"Use light mode"} onClick={()=>setLight(!light)}><Icon name={light?"moon":"sun"}/></button>
       {signedIn && <button onClick={() => {
         setExpired(true);
         void client.logout(destination).catch(() => setFailed(true));
       }}>Sign out</button>}
     </div></header>
-    <main className="wrap">
+    <main id="main">
       {failed ? <section role="alert">Local sign-in is unavailable. Check the identity service. <a href="/">Try again</a></section>
         : !client ? <p role="status">Starting secure sign-in…</p>
         : signedIn ? <Workspace auth={client} expire={() => setExpired(true)} />
         : <>{expired && <p role="status">Session ended. Sign in to continue.</p>}<Welcome auth={client} /></>}
     </main>
-  </>;
+  </div>;
 }

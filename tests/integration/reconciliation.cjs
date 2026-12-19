@@ -36,8 +36,8 @@ async function snapshot(p, state) {
     await analyst.locator('input[name='+side+']').setInputFiles('packages/test-data/'+side+'.csv');
   await click(analyst,'Import pair');
   await click(analyst,'Start run');
-  await click(analyst,'View O2');
   await snapshot(analyst,'OPEN');
+  await click(analyst,'View O2');
   await click(analyst,'Investigate');
   const offline=process.env.PROBE==='offline';
   await analyst.getByText(offline?/Investigation unavailable/:/Possible fee of/).first().waitFor();
@@ -55,16 +55,19 @@ async function snapshot(p, state) {
   if (!offline) await reviewer.getByLabel('DEMO-1 §4.2').check();
   await click(reviewer,'Approve');
   await reviewer.getByText(/RESOLVED · Version 3/i).waitFor();
+  await click(reviewer,'Close case');
   await snapshot(reviewer,'RESOLVED');
   await click(owner,'Open reconciliation');
   await click(owner,'View O2');
   await owner.getByText('Verified against the December terms',{exact:true}).waitFor();
   assert.equal(await button(owner,'Approve').count(),0);
+  await click(owner,'Close case');
   await click(owner,'Audit history');
   const log=owner.getByRole('region',{name:'Audit events'});
   await log.getByText('APPROVE',{exact:true}).waitFor();
   const text=await log.innerText();
   for(const action of ['IMPORT','RUN','INVESTIGATE','REJECT','APPROVE','EXPORT','MEMBERSHIP']) assert.ok(text.includes(action),action);
+  await click(analyst,'Close case');
   if (process.env.MEASURE==='1') {
     await click(owner,'Back to runs');
     const times=[];
