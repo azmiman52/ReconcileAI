@@ -36,7 +36,7 @@ Never paste rendered configuration into a ticket. Use config --quiet. All publis
 For AI, prepare the verified weights with [download_models.py](../../services/ai-service/download_models.py) in .local/ai-v2/models. That directory mounts read-only. The vector administrator and query role use separate passwords. The initialization script runs once on a fresh volume. The query role has no connection to the accounting database. Check the response body for model readiness. A running process alone does not prove inference.
 
 ```powershell
-docker compose @dc exec -T ai python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:18764/health').read())"
+docker compose @dc exec -T ai /usr/bin/python3.13 -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:18764/health').read())"
 docker compose @dc stop
 ```
 

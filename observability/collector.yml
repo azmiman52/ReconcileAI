@@ -4,17 +4,13 @@ receivers:
       http:
         endpoint: 0.0.0.0:4318
 processors:
-  resource/privacy:
-    attributes:
-      - key: service.name
-        action: upsert
-        value: reconcile-api
   transform/privacy:
     error_mode: propagate
     trace_statements:
       - context: resource
         statements:
           - keep_keys(attributes, ["service.name"])
+          - set(attributes["service.name"], "unknown") where attributes["service.name"] != "reconcile-worker" and attributes["service.name"] != "reconcile-api" and attributes["service.name"] != "reconcile-ai"
       - context: span
         statements:
           - set(status.message, "")
@@ -28,6 +24,7 @@ processors:
       - context: resource
         statements:
           - keep_keys(attributes, ["service.name"])
+          - set(attributes["service.name"], "unknown") where attributes["service.name"] != "reconcile-worker" and attributes["service.name"] != "reconcile-api" and attributes["service.name"] != "reconcile-ai"
       - context: log
         statements:
           - keep_keys(attributes, ["exception.type"])
@@ -43,9 +40,9 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [resource/privacy, transform/privacy, batch]
+      processors: [transform/privacy, batch]
       exporters: [otlp/tempo]
     logs:
       receivers: [otlp]
-      processors: [resource/privacy, transform/privacy, batch]
+      processors: [transform/privacy, batch]
       exporters: [otlphttp/loki]

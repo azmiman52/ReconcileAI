@@ -331,16 +331,16 @@ public class ReconciliationController {
             var latest=db.sql("SELECT detail FROM ledger_event WHERE org=? AND target=? AND action='INVESTIGATE' ORDER BY seq DESC LIMIT 1")
                 .params(org,id.toString()).query((rs,n)->decode(rs.getString(1),JsonNode.class)).optional()
                 .orElseThrow(()->error(409));
-            String clause=activeClause(org);
+            var terms=agreements.current(org).orElse(Agreements.DEFAULT_TERMS);
             if(current.version!=request.version ||
                 !request.investigationId.toString().equals(latest.path("investigationId").asText()) ||
-                !clause.equals(latest.path("activeClause").asText())) throw error(409);
-            return CaseAssistant.answer(request.question,route,current,sources(org,current),latest,clause);
+                !terms.clause().equals(latest.path("activeClause").asText())) throw error(409);
+            return CaseAssistant.answer(request.question,route,current,sources(org,current),latest,terms);
         });
     }
 
     private String activeClause(UUID org) {
-        return agreements.current(org).map(t->t.label()+" v"+t.revision()).orElse(Evidence.CLAUSE);
+        return agreements.current(org).orElse(Agreements.DEFAULT_TERMS).clause();
     }
     record Decision(int version,String action,String reason,List<String> evidenceRefs) {}
     @PostMapping("/cases/{id}/decisions")

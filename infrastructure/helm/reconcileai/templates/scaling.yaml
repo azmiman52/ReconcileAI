@@ -1,5 +1,6 @@
 {{- if .Values.autoscale }}
 {{- range $name := list "api" "web" }}
+{{- if hasKey $.Values.services $name }}
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
@@ -33,5 +34,6 @@ spec:
     matchLabels:
       app: {{ $name }}
       release: {{ $.Release.Name }}
+{{- end }}
 {{- end }}
 {{- end }}

@@ -50,21 +50,25 @@ class OutboxPublisher {
         }
     }
 
+    private record Pending(String envelope,int attempts) {}
+
     void publish(UUID id) {
         tx.executeWithoutResult(status -> {
-            var row=db.sql("SELECT envelope FROM delivery WHERE id=? AND state='PENDING' AND available_at<=CURRENT_TIMESTAMP FOR UPDATE")
-                    .param(id).query(String.class).optional();
+            var row=db.sql("SELECT envelope,attempts FROM delivery WHERE id=? AND state='PENDING' AND available_at<=CURRENT_TIMESTAMP FOR UPDATE")
+                    .param(id).query(Pending.class).optional();
             if (row.isEmpty()) return;
             try {
-                kafka.send(Reporting.TYPE,id.toString(),row.get()).get(5,TimeUnit.SECONDS);
+                kafka.send(Reporting.TYPE,id.toString(),row.get().envelope()).get(5,TimeUnit.SECONDS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 return;
             } catch (ExecutionException | TimeoutException | RuntimeException unavailable) {
+                // Allow metadata to recover during a cold restart without adding send attempts.
+                int delay=switch(row.get().attempts()) { case 0 -> 10; case 1 -> 20; default -> 40; };
                 db.sql("""
                     UPDATE delivery SET state=CASE WHEN attempts>=3 THEN 'QUARANTINED' ELSE 'PENDING' END,
                       attempts=attempts+1,available_at=? WHERE id=?
-                    """).params(OffsetDateTime.now().plusSeconds(10),id).update();
+                    """).params(OffsetDateTime.now().plusSeconds(delay),id).update();
                 org.slf4j.LoggerFactory.getLogger(OutboxPublisher.class).warn("Publication failed for event {}",id);
                 return;
             }

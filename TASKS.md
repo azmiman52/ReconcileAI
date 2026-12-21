@@ -4,8 +4,8 @@
 
 | Phase | Local delivery | Outstanding evidence |
 |---|---|---|
-| 11–15 | [Rules, triage, investigation, scan review and recurring analytics](docs/01-product/v3.md) | More document layouts, independent agreement sets and merchant scenarios |
-| 16–19 | [Gated images, GitOps, telemetry, scans, recovery and scaling](docs/06-devops/v3-platform.md) | Hosted workflow, registry permissions, real cluster rollout and rollback, instrumented telemetry and live scale |
+| 11–15 | [Rules and triage](docs/01-product/v3.md), [bounded AI](docs/05-ai/v3.md), [portable OCR](tools/ocr/README.md) and recurring analytics | Native OCR portability, more layouts and independent merchant cases |
+| 16–19 | [Recovery and telemetry](docs/06-devops/v3-platform.md), [Argo CD, web rollback and scaling](docs/06-devops/cluster-proof.md), [API recovery](docs/06-devops/api-rollback.md), [broker retries](tests/resilience/README.md) | Registry permissions, passing security gates and live failover |
 | 20 | [Local test record](docs/07-qa/test-results/v3.md) | Hosted CI and physical-device checks |
 | 21 | [Synthetic walkthrough](docs/09-portfolio/v3-demo.md) | Owner permission before public v3 publication |
 | 22 | [Pilot plan](docs/00-project/pilot-plan.md) | Owner approval before recruiting or collecting feedback |

@@ -4,10 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import java.time.Instant;
@@ -37,7 +38,7 @@ class AnalyticsTest {
     private RequestPostProcessor user(String id) {
         return jwt().jwt(j->j.subject(id).expiresAt(Instant.now().plusSeconds(300)));
     }
-    private JsonNode ok(MockHttpServletRequestBuilder req) throws Exception {
+    private JsonNode ok(RequestBuilder req) throws Exception {
         return json.readTree(mvc.perform(req).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
     }
     private MockHttpServletRequestBuilder body(MockHttpServletRequestBuilder req,String actor,Object value) throws Exception {

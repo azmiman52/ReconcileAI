@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Authorize publishing API and web images to GHCR
+        description: Authorize publishing API, web and AI images to GHCR
         type: boolean
         required: true
         default: false
@@ -30,13 +30,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - name: Build and scan both candidates before publishing either
+      - name: Build and scan all three candidates before any push
         run: |
-          for service in api web; do
+          version=$(awk '/^appVersion:/{gsub(/"/,"",$2);print $2}' infrastructure/helm/reconcileai/Chart.yaml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]]
+          echo "IMAGE_VERSION=v$version.0" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/trivy"
+          for service in api web ai; do
             tag="ghcr.io/azmiman52/reconcileai/$service:$GITHUB_SHA"
-            docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$tag" -f "infrastructure/docker/$service.Dockerfile" .
+            docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$tag" -f "infrastructure/docker/$service.Dockerfile" .
             docker save "$tag" -o "$RUNNER_TEMP/$service.tar"
-            docker run --rm -v "$RUNNER_TEMP/$service.tar:/image.tar:ro" aquasec/trivy:0.64.1 image --input /image.tar --severity HIGH,CRITICAL --exit-code 1
+            docker run --rm -v "$RUNNER_TEMP/trivy:/root/.cache/trivy" -v "$RUNNER_TEMP/$service.tar:/image.tar:ro" aquasec/trivy:0.64.1 image --input /image.tar --timeout 20m --severity HIGH,CRITICAL --exit-code 1
           done
       - name: Publish immutable manifest references
         env:
@@ -46,14 +50,21 @@ jobs:
           mkdir -m 700 "$DOCKER_CONFIG"
           trap 'docker logout ghcr.io; rm -f "$DOCKER_CONFIG/config.json"' EXIT
           echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for service in api web; do
+          for service in api web ai; do
             tag="ghcr.io/azmiman52/reconcileai/$service:$GITHUB_SHA"
             docker push "$tag"
             digest=$(docker image inspect "$tag" --format '{{index .RepoDigests 0}}')
             test "${digest%@*}" = "${tag%:*}"
             echo "${digest#*@}" > "$RUNNER_TEMP/$service.digest"
+            docker buildx imagetools inspect "$digest" >/dev/null
+            echo "$digest" >> "$GITHUB_STEP_SUMMARY"
           done
           node infrastructure/gitops/release.mjs "$GITHUB_SHA" "$(cat "$RUNNER_TEMP/api.digest")" "$(cat "$RUNNER_TEMP/web.digest")" > release.json
+          for service in api web ai; do
+            repo="ghcr.io/azmiman52/reconcileai/$service"
+            docker tag "$repo:$GITHUB_SHA" "$repo:$IMAGE_VERSION"
+            docker push "$repo:$IMAGE_VERSION"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ github.sha }}

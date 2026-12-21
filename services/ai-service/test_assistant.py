@@ -2,10 +2,22 @@
 import os
 import unittest
 from unittest.mock import Mock
-from rag import MODEL, assist
+from rag import MODEL, assist, prepared
 
 
 class AssistantTests(unittest.TestCase):
+    def test_readiness_requires_both_models(self):
+        engine = Mock()
+        engine.choose.return_value = "Review the payment."
+        engine.rank.return_value = (0, 1.0)
+        self.assertIs(prepared(engine), engine)
+        engine.rank.return_value = (1, .1)
+        with self.assertRaises(ValueError):
+            prepared(engine)
+        engine.choose.return_value = "unrecognized"
+        with self.assertRaises(ValueError):
+            prepared(engine)
+
     def test_fail_closed(self):
         self.assertEqual("UNAVAILABLE", assist({}, None)["status"])
         engine = Mock()
@@ -23,7 +35,7 @@ class AssistantTests(unittest.TestCase):
     @unittest.skipUnless(os.getenv("TEST_AI_MODELS") == "1", "optional local models")
     def test_real_local_models(self):
         from inference import Inference
-        engine = Inference()
+        engine = prepared(Inference())
         cases = [
             ("What is the payout amount difference?", "difference"),
             ("Why was this case flagged?", "reason"),

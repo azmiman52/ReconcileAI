@@ -72,8 +72,16 @@ class AutomationTest {
         var publisher=new OutboxPublisher(db,tx,broker);
         for (int i=1;i<=4;i++) {
             db.sql("UPDATE delivery SET available_at=CURRENT_TIMESTAMP WHERE id=?").param(id).update();
+            var earliest=Instant.now().minusSeconds(1);
             publisher.publish(id);
             assertEquals(i==4?"QUARANTINED":"PENDING",state(id));
+            if(i<4) {
+                long delay=10L<<(i-1);
+                var due=db.sql("SELECT available_at FROM delivery WHERE id=?").param(id)
+                    .query(java.time.OffsetDateTime.class).single().toInstant();
+                assertTrue(due.isAfter(earliest.plusSeconds(delay)));
+                assertTrue(due.isBefore(Instant.now().plusSeconds(delay+1)));
+            }
             assertEquals(i,db.sql("SELECT attempts FROM delivery WHERE id=?").param(id).query(Integer.class).single());
         }
     }

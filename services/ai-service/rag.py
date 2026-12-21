@@ -4,6 +4,7 @@ from http.server import HTTPServer
 import json
 import os
 import re
+from time import monotonic, time_ns
 from uuid import UUID
 
 from retriever import Handler
@@ -67,8 +68,9 @@ def lookup(engine, tool, data):
     # The model has no access to a DB identifier, arbitrary query or URL.
     if tool not in TOOLS:
         return None
-    passages = ["Weekly reports are available on Fridays.", data["passage"],
-                "Disputes must include the original invoice."]
+    # The API supplies a single authorized case. Rank only its three cited sources.
+    passages = [f"Order total IDR {data['expectedIdr']}.", data["passage"],
+                f"Payment received IDR {data['receivedIdr']} on {data['date']}."]
     index, score = engine.rank(TOOLS[tool], passages)
     if index != 1 or not 0.25 <= score <= 1.000001:
         return None
@@ -111,15 +113,31 @@ INTENTS = {
 }
 
 
+# Short prototypes avoid comparing a brief question only against long descriptions.
+# The first six labels keep the same ordering for compatibility.
+PROTOTYPES = tuple(INTENTS.items()) + (
+    ("difference", "What amount is still due?"),
+    ("difference", "How much did we receive?"),
+    ("reason", "Explain why the order did not match."),
+    ("reason", "Reason for the case being open"),
+    ("next", "What action is recommended?"),
+    ("next", "How do I continue the review?"),
+    ("agreement", "Applicable merchant contract and terms"),
+    ("agreement", "Show the policy reference."),
+    ("records", "Which documents support this case?"),
+    ("records", "Show the input file and row numbers."),
+)
+
+
 def assist(data, engine):
     """Return only a routing label. Never generate financial facts or accept tool calls."""
     if engine is None:
         return {"status": "UNAVAILABLE"}
     try:
         if set(data) == {"question"} and isinstance(data["question"], str) and 0 < len(data["question"]) <= 300:
-            index, score = engine.rank(data["question"], list(INTENTS.values()))
-            if 0 <= index < len(INTENTS) and .42 <= score <= 1.000001:
-                return {"topic": tuple(INTENTS)[index], "model": MODEL}
+            index, score = engine.rank(data["question"], [s for _, s in PROTOTYPES])
+            if type(index) is int and 0 <= index < len(PROTOTYPES) and .42 <= score <= 1.000001:
+                return {"topic": PROTOTYPES[index][0], "model": MODEL}
         elif set(data) == {"classification", "choices"}:
             choices = data["choices"]
             if (re.fullmatch("[A-Z_]{1,32}", data["classification"]) and isinstance(choices, list)
@@ -129,6 +147,38 @@ def assist(data, engine):
     except Exception:
         return {"status": "UNAVAILABLE"}
     return {"status": "INSUFFICIENT_EVIDENCE"}
+
+
+def record(server, path, response, elapsed):
+    # HTTPServer is single threaded. Bound the label space independently of input.
+    outcome = response.get("status")
+    if outcome not in ("SUPPORTED", "UNAVAILABLE", "INSUFFICIENT_EVIDENCE"):
+        outcome = "ROUTED" if "choice" in response or "topic" in response else "INVALID"
+    key = (path[1:], outcome)
+    stats = vars(server).setdefault("inference_stats", {})
+    n, duration = stats.get(key, (0, 0.0))
+    stats[key] = n + 1, duration + elapsed
+
+
+def metrics(server):
+    lines = ["# TYPE reconcile_ai_ready gauge", f"reconcile_ai_ready {int(server.engine is not None)}",
+             "# TYPE reconcile_ai_request_seconds summary"]
+    for (action, outcome), (n, duration) in sorted(getattr(server, "inference_stats", {}).items()):
+        labels = f'{{operation="{action}",outcome="{outcome}"}}'
+        lines.extend([f"reconcile_ai_request_seconds_count{labels} {n}",
+                      f"reconcile_ai_request_seconds_sum{labels} {duration:.9f}"])
+    return ("\n".join(lines) + "\n").encode()
+
+
+def prepared(engine):
+    """Exercise both CPU sessions before advertising readiness. No case data or metrics."""
+    options = ("Review the payment.", "Check the reference.")
+    if engine.choose("Which check should come first?", options) not in options:
+        raise ValueError("Decoder unavailable")
+    index, score = engine.rank(options[0], list(options))
+    if index != 0 or not .99 <= score <= 1.000001:
+        raise ValueError("Retrieval unavailable")
+    return engine
 
 
 class RagHandler(Handler):
@@ -145,6 +195,14 @@ class RagHandler(Handler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == "/metrics":
+            body = metrics(self.server)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path != "/health":
             return self.send_error(404)
         self.reply({"status": "READY" if self.server.engine else "UNAVAILABLE", "model": MODEL,
@@ -160,14 +218,22 @@ class RagHandler(Handler):
             data = json.loads(self.rfile.read(size))
         except (ValueError, RecursionError):
             return self.send_error(400)
-        self.reply((assist if self.path == "/assist" else explain)(data, self.server.engine))
+        started_ns, start = time_ns(), monotonic()
+        response = (assist if self.path == "/assist" else explain)(data, self.server.engine)
+        record(self.server, self.path, response, monotonic()-start)
+        if getattr(self.server, "exporter", None):
+            self.server.exporter.finish(self.headers.get("traceparent"), started_ns)
+        self.reply(response)
 
 
 if __name__ == "__main__":
     with HTTPServer((os.getenv("AI_BIND", "127.0.0.1"), 18764), RagHandler) as server:
+        if os.getenv("AI_LOCAL_TRACING") == "1":
+            from local_trace import LocalExporter
+            server.exporter = LocalExporter()
         try:
             from inference import Inference
-            server.engine = Inference()
+            server.engine = prepared(Inference())
         except Exception as exc:
             print("Inference unavailable", type(exc).__name__, flush=True)
             server.engine = None

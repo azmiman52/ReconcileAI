@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
     "reconcile.reporting.enabled=false","reconcile.kafka.producer=true","reconcile.kafka.consumer=true",
     "reconcile.kafka.poll-ms=500","logging.level.org.apache.kafka=WARN","logging.level.kafka=WARN"
 })
-@EmbeddedKafka(partitions=1,kraft=true,topics=Reporting.TYPE,bootstrapServersProperty="spring.kafka.bootstrap-servers",
+@EmbeddedKafka(partitions=1,topics=Reporting.TYPE,bootstrapServersProperty="spring.kafka.bootstrap-servers",
     brokerProperties={"group.initial.rebalance.delay.ms=0","num.network.threads=2","num.io.threads=2"})
 @DirtiesContext
 class AutomationBrokerTest {

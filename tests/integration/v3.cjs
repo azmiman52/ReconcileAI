@@ -82,7 +82,7 @@ const csv=side=>fs.readFileSync("packages/test-data/v2/"+side+".csv","utf8").tri
     await a.waitForEvent("close",{timeout:0});
     return;
   }
-  if(process.env.LOAD!=="1")return;
+  if(!["1","stress"].includes(process.env.LOAD))return;
   stage="analytics read performance";
   const response=admin.waitForResponse(r=>r.url().endsWith("/analytics")&&r.request().method()==="GET");
   await click(admin,"Refresh insights");
@@ -90,6 +90,35 @@ const csv=side=>fs.readFileSync("packages/test-data/v2/"+side+".csv","utf8").tri
   const url=new URL(result.url());
   assert.equal(url.origin,"http://localhost:18760");
   const headers={Authorization:await result.request().headerValue("authorization")};
+  if(process.env.LOAD==="stress"){
+    // Bounded, read-only pressure on this synthetic organization. Never follow redirects.
+    assert.match(headers.Authorization,/^Bearer /);
+    for(const [clients,seconds] of [[2,5],[8,30],[16,15],[2,10]]){
+      const start=performance.now(),latencies=[];
+      let failed=0;
+      await Promise.all(Array.from({length:clients},async()=>{
+        while(performance.now()-start<seconds*1000 && failed<5){
+          const t=performance.now();
+          try{
+            const r=await fetch(url.href,{headers,redirect:"error",signal:AbortSignal.timeout(5000)});
+            assert.equal(r.status,200);
+            const data=await r.json();
+            assert.equal(data.differenceIdr,"110000");
+            assert.equal(data.highPriority,5);
+            latencies.push(performance.now()-t);
+          }catch{failed++}
+        }
+      }));
+      const elapsed=(performance.now()-start)/1000;
+      latencies.sort((a,b)=>a-b);
+      const percentile=p=>Math.round(latencies[Math.ceil(latencies.length*p)-1]);
+      console.log({clients,seconds,reads:latencies.length,failed,rps:+(latencies.length/elapsed).toFixed(1),
+        p50ms:percentile(.50),p95ms:percentile(.95),p99ms:percentile(.99)});
+      assert.equal(failed,0);
+      assert.ok(latencies.length>=clients);
+    }
+    return;
+  }
   const times=[];
   for(let wave=0;wave<11;wave++)await Promise.all(Array.from({length:4},async()=>{
     const start=performance.now();

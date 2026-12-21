@@ -6,7 +6,11 @@
 
 A payment can be short because of fees, incomplete installments or reversals. ReconcileAI compares source rows using exact IDR integers, flags discrepancies and leaves the final decision with a reviewer. The local investigation assistant can explain the evidence, suggest a bounded next check and decline unsupported questions.
 
-The v3 workspace adds explicit chargebacks, versioned review priorities, snapshot reports and local Windows OCR with analyst confirmation. The public v2 demo runs in the browser with synthetic data and prepared responses. The live models run separately on your machine.
+The v3 workspace adds chargebacks, versioned review priorities, snapshot reports and local OCR with analyst confirmation. Use Windows OCR or the [Tesseract draft tool](tools/ocr/README.md). The public v2 demo runs in the browser with synthetic data and prepared responses. The live models run separately on your machine.
+
+Local rehearsals cover [Kubernetes scaling and frontend rollback](docs/06-devops/cluster-proof.md), [Kafka and Redis outages](tests/resilience/README.md) and [case question evaluation](docs/05-ai/v3.md).
+
+The v3 API uses Spring Boot 4.0.11 on Java 21 with Jackson 2 compatibility for the existing HTTP and event payloads. The containerized AI service uses Python 3.13. See [the local release checks](docs/07-qa/test-results/v3.md) for image scans and test boundaries.
 
 ## Version 2 · Local preview
 

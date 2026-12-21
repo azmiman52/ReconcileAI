@@ -11,3 +11,6 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets: ["api:18765"]
+  - job_name: reconcile-ai
+    file_sd_configs:
+      - files: ["/etc/optional-targets/ai-*.json"]

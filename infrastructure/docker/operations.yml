@@ -1,0 +1,26 @@
+# Optional overlay after ai.yml, automation.yml and telemetry.yml. Mail stays in Mailpit.
+services:
+  ai:
+    environment:
+      AI_LOCAL_TRACING: "1"
+  prometheus:
+    volumes: ["../../observability/ai-targets.json:/etc/optional-targets/ai-local.json:ro"]
+  worker:
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m -javaagent:/app/otel.jar"
+      OTEL_SERVICE_NAME: reconcile-worker
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_LOGS_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_INSTRUMENTATION_JDBC_ENABLED: "false"
+      OTEL_PROPAGATORS: tracecontext
+  api:
+    environment:
+      OTEL_PROPAGATORS: tracecontext
+  alerts:
+    command: ["--config.file=/etc/mailpit.yml"]
+    volumes: ["../../observability/mailpit.yml:/etc/mailpit.yml:ro"]
+    depends_on:
+      mailpit: {condition: service_started}

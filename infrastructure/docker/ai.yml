@@ -19,7 +19,7 @@ services:
         read_only: true
         bind: {create_host_path: false}
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18764/health', timeout=3)"]
+      test: ["CMD", "/usr/bin/python3.13", "-c", "import json,urllib.request,sys; sys.exit(json.load(urllib.request.urlopen('http://127.0.0.1:18764/health', timeout=3))['status'] != 'READY')"]
       interval: 10s
       retries: 10
     depends_on:

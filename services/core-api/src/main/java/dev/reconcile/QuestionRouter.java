@@ -20,11 +20,12 @@ final class QuestionRouter {
             "(?:reason (?:for|behind) |cause of |what caused |what explains )?(?:this |the )?(?:case |payment |amount |settlement )?"+
             "(?:flag|reason|mismatch|discrepancy|shortfall|difference)|what happened)"),
         "next", Pattern.compile(
-            "(?:(?:what |which )?(?:should |can |do )?(?:i |we )?(?:check|review|verify|do|take|investigate|look at)"+
+            "(?:(?:what )?(?:checks?|steps?) (?:should|can) (?:i|we) (?:do|take|perform)(?: now| next| first)?"+
+            "|(?:what |which )?(?:should |can |do )?(?:i |we )?(?:check|review|verify|do|take|investigate|look at)"+
             "(?: next| first| now)?|(?:next|recommended|review|manual|suggested)(?: review)? (?:steps?|actions?|checks?)"+
             "|next|next steps? (?:to take|for review)|how (?:should|do|can) (?:i|we) (?:proceed|investigate|review this))"),
         "agreement", Pattern.compile(
-            "(?:applicable |active |current |relevant |processing |fee |service |settlement |contract |agreement |policy )*"+
+            "(?:what )?(?:applicable |active |current |relevant |processing |fee |service |settlement |contract |agreement |policy )*"+
             "(?:agreement|contract|fee|clause|policy|terms|rate)(?: applies| apply| was used| is active| is applicable| is cited| was cited| covers this)?"),
         "records", Pattern.compile(
             "(?:what )?(?:supporting |available |case |source |cited |original |imported |settlement |order |input )*"+
@@ -35,7 +36,7 @@ final class QuestionRouter {
     static String topic(String question,String predicted) {
         if(question==null || question.length()>300) return "unknown";
         String text=question.toLowerCase(Locale.ROOT).strip().replaceAll(" +"," ")
-            .replaceFirst("[?.]$","").replaceFirst(" (?:for|on|in|about) (?:this|the) (?:case|order|settlement|transaction)$","");
+            .replaceFirst("[?.]$","").replaceFirst(" (?:for|on|in|about|to) (?:this|the) (?:case|order|settlement|transaction)$","");
         String core=WRAPPER.matcher(text).replaceFirst("").strip();
         if(core.isEmpty() || core.split(" ").length>20) return "unknown";
         List<String> candidates=ALLOWED.entrySet().stream().filter(e->e.getValue().matcher(core).matches())

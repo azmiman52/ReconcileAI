@@ -29,8 +29,10 @@ jobs:
           echo "COMPOSE_FILE=infrastructure/docker/compose.yml:infrastructure/docker/app.yml" >> "$GITHUB_ENV"
       - name: Check all profiles without starting the heavy stack
         run: |
-          COMPOSE_FILE="$COMPOSE_FILE:infrastructure/docker/ai.yml:infrastructure/docker/automation.yml:infrastructure/docker/telemetry.yml" docker compose config --quiet
+          COMPOSE_FILE="$COMPOSE_FILE:infrastructure/docker/ai.yml:infrastructure/docker/automation.yml:infrastructure/docker/telemetry.yml:infrastructure/docker/operations.yml" docker compose config --quiet
           docker build -f infrastructure/docker/ai.Dockerfile -t reconcile-ai:local .
+          docker save reconcile-ai:local -o "$RUNNER_TEMP/ai.tar"
+          docker run --rm -v "$RUNNER_TEMP/ai.tar:/image.tar:ro" aquasec/trivy:0.64.1 image --input /image.tar --timeout 15m --severity HIGH,CRITICAL --exit-code 1
           docker run --rm -v "$PWD/observability/collector.yml:/etc/collector.yml:ro" otel/opentelemetry-collector-contrib:0.128.0 validate --config=/etc/collector.yml
           docker run --rm --entrypoint /bin/promtool -v "$PWD/observability/prometheus:/etc/prometheus:ro" prom/prometheus:v3.4.1 check config /etc/prometheus/prometheus.yml
       - name: Build and start isolated containers

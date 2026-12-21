@@ -42,8 +42,8 @@ class Probe {
 """
 
 
-def run():
-    pairs = [(topic, q) for topic, qs in HOLDOUT.items() for q in qs]
+def run(supported=HOLDOUT, unsupported=UNSUPPORTED):
+    pairs = [(topic, q) for topic, qs in supported.items() for q in qs]
     with tempfile.TemporaryDirectory() as folder:
         source = Path(folder) / "Probe.java"
         source.write_text(DRIVER, encoding="utf8")
@@ -56,12 +56,12 @@ def run():
             assert len(answers) == len(items)
             return answers
 
-        forced = [(label, q) for label in ["", *HOLDOUT] for q in UNSUPPORTED]
+        forced = [(label, q) for label in ["", *supported] for q in unsupported]
         outcomes = route([("", q) for _, q in pairs] + forced)
         baseline = outcomes[:len(pairs)]
         refused = outcomes[len(pairs):]
         assert all(r == "unknown" for r in refused), [q for (_, q), r in zip(forced, refused) if r != "unknown"]
-        print("Unsupported refused", len(UNSUPPORTED), "/", len(UNSUPPORTED), "with all forced labels and fallback")
+        print("Unsupported refused", len(unsupported), "/", len(unsupported), "with all forced labels and fallback")
         engine = Inference()
         ranked = [(assist({"question": q}, engine).get("topic", "unknown"), q)
                   if allowed != "unknown" else ("unknown", q)

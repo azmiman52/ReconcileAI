@@ -48,28 +48,46 @@ final class CaseAssistant {
     }
     record Answer(String status,String answer,List<String> evidenceRefs,String engine,String topic) {}
     static Answer answer(String question,String predicted,ReconciliationController.Item item,List<Matching.Row> rows,
-                         JsonNode investigation,String clause) {
+                         JsonNode investigation,Agreements.Terms terms) {
         String intent=topic(question,predicted);
         String engine=intent.equals(predicted) && !intent.equals("unknown")?"minilm-l6-v2":RULES;
-        var sources=refs(rows);
+        var refusal=new Answer("INSUFFICIENT_EVIDENCE",
+            "The case records do not support that answer. Ask about the amounts, evidence or next review step.",
+            List.of(),engine,intent);
+        if(intent.equals("unknown") || rows.isEmpty()) return refusal;
+        // Recompute amounts from immutable rows. Duplicate IDs across other groups can
+        // make a globally ambiguous case look unambiguous in this restricted read.
+        var groups=Matching.group(rows);
+        if(groups.size()!=1) return refusal;
+        var group=groups.getFirst();
+        var sources=refs(group.sources());
+        if(sources.size()!=rows.size() || !group.orderId().equals(item.orderId()) ||
+            !group.expectedIdr().equals(item.expectedIdr()) || !group.receivedIdr().equals(item.receivedIdr()) ||
+            !group.differenceIdr().equals(item.differenceIdr()) ||
+            (!item.classification().equals("AMBIGUOUS") && !group.classification().equals(item.classification()))) return refusal;
         var guide=guide(item.classification());
         var citations=new ArrayList<>(sources);
         boolean fee=investigation.path("status").asText().equals("POSSIBLE_FEE") &&
-            java.util.stream.StreamSupport.stream(investigation.path("evidenceRefs").spliterator(),false)
-                .anyMatch(x->clause.equals(x.asText()));
-        if(fee && (intent.equals("agreement") || intent.equals("reason"))) citations.add(clause);
+            (intent.equals("agreement") || intent.equals("reason"));
+        if(fee) {
+            if(!"AMOUNT_MISMATCH".equals(item.classification()) || !terms.explains(group.sources())) return refusal;
+            citations.add(terms.clause());
+            var prior=investigation.path("evidenceRefs");
+            if(!prior.isArray() || prior.size()!=citations.size()) return refusal;
+            for(int i=0;i<citations.size();i++) if(!citations.get(i).equals(prior.get(i).textValue())) return refusal;
+        }
+        String explanation=fee?"The Rp"+group.differenceIdr()+" shortfall is consistent with "+terms.clause()+
+            ". Verify the fee against the settlement before deciding.":null;
         String text=switch(intent) {
             case "difference" -> "Expected Rp"+item.expectedIdr()+" minus received Rp"+item.receivedIdr()+
                 " gives a signed difference of Rp"+item.differenceIdr()+".";
             case "records" -> "This case includes "+sources.size()+" source rows from the selected import.";
             case "next" -> guide.first+" "+guide.alternative;
-            case "reason" -> fee?investigation.path("summary").asText():guide.observation+" The underlying cause is unconfirmed.";
-            case "agreement" -> fee?investigation.path("summary").asText():null;
+            case "reason" -> fee?explanation:guide.observation+" The underlying cause is unconfirmed.";
+            case "agreement" -> explanation;
             default -> null;
         };
-        if(text==null || sources.isEmpty()) return new Answer("INSUFFICIENT_EVIDENCE",
-            "The case records do not support that answer. Ask about the amounts, evidence or next review step.",
-            List.of(),engine,intent);
+        if(text==null) return refusal;
         return new Answer("SUPPORTED",text,citations,engine,intent);
     }
 }
