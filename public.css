@@ -1,4 +1,7 @@
 .event{display:flex;gap:16px;align-items:center;padding:16px 0}
+.demoInsights{padding:16px 20px;margin-bottom:16px;overflow-wrap:anywhere}
+.demoInsights summary{cursor:pointer;color:var(--mint);font-weight:600}
+.demoInsights .actions{flex-wrap:wrap;margin:12px 0}
 .event+.event{border-top:1px solid var(--line)}
 .event small{display:block;margin-top:4px}
 .event>svg{color:var(--mint)}

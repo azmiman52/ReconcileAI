@@ -24,6 +24,24 @@ const server=http.createServer((req,res)=>{
  assert.equal(resp.status(),200);
  await p.getByRole('heading',{name:'Settlement review'}).waitFor();
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.match(await p.title(),/v3\.0/);
+ await p.getByText(/Run insights · 1 high priority/).click();
+ await p.getByLabel("Priority threshold").selectOption("30000");
+ await p.getByText(/Run insights · 5 high priority/).waitFor();
+ await click('Save snapshot');
+ await p.getByLabel("Priority threshold").selectOption("100000");
+ await p.getByText(/Snapshot · Rp30,000 · 5 of 6 open/).waitFor();
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await click("View CB1");await click("Investigate");
+ await p.getByText("Ask about this case").click();
+ await p.getByLabel("Follow-up question").fill("How much is the difference?");
+ await click("Ask");
+ await p.getByText(/signed difference of Rp20,000/).waitFor();
+ await p.getByLabel("Follow-up question").fill("Show payroll records");
+ await click("Ask");
+ await p.getByText(/case records do not support/).waitFor();
+ await click("Close case");
+ await p.getByLabel('Sample run').selectOption("0");
  await click("View O2");
  const panel=p.getByRole("dialog",{name:"Case review"});
  const bounds=await panel.boundingBox();
@@ -49,7 +67,7 @@ const server=http.createServer((req,res)=>{
  await click('View FEE1');await click('Investigate');
  await p.getByText(/orders:7 · settlements:9/).waitFor();
  await click('Close case'); await click('Reset demo');
- await p.getByRole('button',{name:'View O2'}).waitFor();
+ await p.getByRole('button',{name:'View CB1'}).waitFor();
  console.log(width,resp.status(),p.url(),'PASS');await p.close();
  }
  assert.deepEqual(errors,[]);

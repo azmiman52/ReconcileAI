@@ -1,6 +1,7 @@
 import React, {useState, useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {CaseReview, idr} from '../../app/case-review';
+import {CaseQuestions} from '../../app/insights';
 const labels={OPEN:"Open",NO_CASE:"Matched",RESOLVED:"Resolved"};
 import { Brand, Icon, Overview } from '../../app/dashboard';
 import '../../app/globals.css';
@@ -9,12 +10,34 @@ import runs from './groups.json';
 import evidence from './evidence.json';
 
 const source="https://github.com/azmiman52/ReconcileAI";
-const names=["December settlements","FX, refunds & installments"];
+const names=["December settlements","Chargebacks & refunds"];
+const isChargeback=g=>g.classification==="CHARGEBACK_REVIEW";
+function answer(item,text){
+  const question=text.trim().toLowerCase().replace(/[?.]$/,"");
+  const finding=item.investigations.at(-1);
+  const fee=finding.evidenceRefs.includes(item.activeClause);
+  const refs=item.sources.map(row=>row.ref);
+  let response;
+  if(["how much is the difference","what is the difference","how much are we short"].includes(question))
+    response="Expected Rp"+item.expectedIdr+" minus received Rp"+item.receivedIdr+" gives a signed difference of Rp"+item.differenceIdr+".";
+  if(question==="why was this flagged" || (question==="which agreement applies" && fee)){
+    response=finding.summary;
+    if(fee)refs.push(item.activeClause);
+  }
+  if(question==="what should i check next")response=isChargeback(item)?
+    "Verify the dispute with the provider and compare the chargeback with the original sale.":
+    "Compare the order reference, date and amount against the provider statement.";
+  if(["show the source records","show the evidence"].includes(question))response="This case includes "+refs.length+" source rows.";
+  return {status:response?"SUPPORTED":"INSUFFICIENT_EVIDENCE",answer:response||"The case records do not support that answer.",
+    evidenceRefs:response?refs:[],engine:"Demo · local rules"};
+}
 const prepare=()=>runs.map(groups=>groups.map(g=>({...g,caseId:g.orderId,activeClause:"DEMO-1 §4.2",
   state:g.classification==="MATCHED"?"NO_CASE":"OPEN",version:1,investigations:[],decisions:[]})));
 function App(){
   const [data,setData]=useState(prepare);
-  const [which,setWhich]=useState(0);
+  const [which,setWhich]=useState(1);
+  const [threshold,setThreshold]=useState(100000n);
+  const [snapshots,save]=useState([]);
   const [selected,select]=useState(null);
   const [role,setRole]=useState("ANALYST");
   const [query,filter]=useState("");
@@ -40,8 +63,8 @@ function App(){
     if(role!=='ANALYST'||item.state!=='OPEN')return;
     const result=evidence[selected];
     const finding={investigationId:String(events.length),status:result?.status||"INSUFFICIENT_EVIDENCE",
-      summary:result?.explanation||"The recorded evidence does not support a fee explanation. Check the source records manually.",
-      evidenceRefs:result?.refs||[],engine:result?"rag/"+result.model:"rules"};
+      summary:result?.explanation||(isChargeback(item)?"The provider recorded a chargeback. Compare the dispute with the original sale.":"The recorded evidence does not support a fee explanation. Check the source records manually."),
+      evidenceRefs:result?.refs||item.sources.map(row=>row.ref),engine:result?"rag/"+result.model:"rules"};
     record({...item,investigations:[...item.investigations,finding]},"Investigation viewed");
     say("Evidence ready. Switch to Reviewer to record a decision.");focus();
   }
@@ -71,7 +94,8 @@ function App(){
   const history=page==="Activity";
   const rows=visible.filter(g=>queue?g.state==="OPEN":status==="All"||labels[g.state]===status);
   const difference=sum("differenceIdr");
-  const featured=groups.find(g=>g.state==="OPEN"&&g.classification==="AMOUNT_MISMATCH");
+  const featured=groups.find(g=>g.state==="OPEN"&&isChargeback(g))||groups.find(g=>g.state==="OPEN"&&g.classification==="AMOUNT_MISMATCH");
+  const priority=groups.filter(g=>g.state==="OPEN"&&(isChargeback(g)||BigInt(g.differenceIdr)>=threshold||BigInt(g.differenceIdr)<=-threshold));
   function navigate(name){
     setPage(name);filter("");setStatus("All");
   }
@@ -85,12 +109,12 @@ function App(){
           <Icon name={["grid","box","clock"][i]}/>{n}{i===1&&<b>{open}</b>}</button>)}</nav>
       <div className="links">
         <a href={source}><Icon name="code"/>Source code <Icon name="external"/></a>
-        <button onClick={()=>{setData(prepare());change(0);navigate("Settlements");setRole("ANALYST");log([]);reset(epoch+1)}}><Icon name="reset"/>Reset demo</button>
+        <button onClick={()=>{setData(prepare());change(1);navigate("Settlements");setRole("ANALYST");log([]);reset(epoch+1);setThreshold(100000n);save([])}}><Icon name="reset"/>Reset demo</button>
       </div>
     </aside>
     <div className="workspace">
       <header><div><Icon name="store"/>Demo Store <span>/</span> {page}</div>
-        <div><small className="live">Interactive demo</small>
+        <div><small className="live">Interactive demo · v3.0</small>
         <button className="icon" aria-label={light?"Use dark mode":"Use light mode"} onClick={()=>setLight(!light)}><Icon name={light?"moon":"sun"}/></button></div>
       </header>
       <main id="main">
@@ -111,8 +135,20 @@ function App(){
         </section>:<>
         {!queue&&<Overview open={open} total={groups.length} matches={matches} difference={difference}
           expected={sum("expectedIdr")} received={sum("receivedIdr")}/>}
-        {featured&&<div className="hint"><Icon name="spark"/><div><strong>Order {featured.orderId} is short by Rp{idr(featured.differenceIdr)}.</strong> Check the fee agreement with AI.</div>
+        {featured&&<div className="hint"><Icon name="spark"/><div><strong>Order {featured.orderId} is short by Rp{idr(featured.differenceIdr)}.</strong> {isChargeback(featured)?"Investigate the chargeback and ask about the evidence.":"Review the prepared fee explanation."}</div>
           <button onClick={()=>view(featured.orderId)}>Review case <Icon name="right"/></button></div>}
+        {!queue&&<details className="card demoInsights" key={which+"-"+epoch}>
+          <summary>Run insights · {priority.length} high priority</summary>
+          <p>Open chargebacks always take priority. Adjust the minimum absolute difference for other cases.</p>
+          <div className="actions">
+            <label className="picker">Priority threshold <select value={String(threshold)} onChange={e=>setThreshold(BigInt(e.target.value))}>
+              {[10000,30000,100000,200000].map(n=><option key={n} value={n}>Rp{idr(n)}</option>)}</select><Icon name="down"/></label>
+            <button onClick={()=>save([{run:which,open,threshold,ids:priority.map(g=>g.orderId)},...snapshots])}>Save snapshot</button>
+          </div>
+          <div className="actions">{priority.map(g=><button key={g.orderId} onClick={()=>view(g.orderId)}>{g.orderId} · Rp{idr(g.differenceIdr)}</button>)}</div>
+          <small>Snapshots stay in this browser session. Recurring delivery requires the full application.</small>
+          {snapshots.filter(s=>s.run===which).map((s,i)=><p key={i}>Snapshot · Rp{idr(s.threshold)} · {s.ids.length} of {s.open} open · {s.ids.join(", ")||"No priority cases"}</p>)}
+        </details>}
         <section className="card ledger">
           <div className="toolbar"><h2>{queue?"Open cases":"Orders"} <b>{rows.length}</b></h2>
             <div className="controls">
@@ -132,7 +168,7 @@ function App(){
           {!rows.length&&<p className="empty" role="status">No matching orders.</p>}
           <small className="note">Amounts in IDR · Difference = expected − received · CSV includes the entire run</small>
         </section></>}
-        <footer>Synthetic data only. Changes clear on reload. <a href={source+"/blob/main/docs/09-portfolio/v2-demo.md"}>Run the full stack <Icon name="external"/></a></footer>
+        <footer>Synthetic data only. Changes clear on reload. <a href={source+"/blob/main/docs/09-portfolio/v3-demo.md"}>Run the full stack <Icon name="external"/></a></footer>
       </main>
     </div>
     <dialog ref={panel} aria-label="Case review" closedby="any" onClose={()=>select(null)}>
@@ -141,8 +177,10 @@ function App(){
           {["ANALYST","REVIEWER"].map(r=><button key={r} aria-pressed={role===r} onClick={()=>{setRole(r);say("")}}>{r==="ANALYST"?"Analyst":"Reviewer"}</button>)}</div>
           <button aria-label="Close case" className="icon" onClick={()=>panel.current.close()}><Icon name="close"/></button></div>
         <p role="status">{message}</p>
-        <p className="disclosure">Synthetic demo · AI answers were generated in advance. Keep private data out of your notes.</p>
+        <p className="disclosure">Synthetic demo · Fee explanations are precomputed. Follow-ups use local rules. Keep private data out of your notes.</p>
         <CaseReview key={selected+"-"+item.version+"-"+epoch} item={item} role={role} investigate={investigate} decide={decide}
+          questions={item.investigations.length>0&&<CaseQuestions key={item.investigations.length} item={item}
+            api={{ask:async (_,text)=>answer(item,text)}} perform={job=>job()}/>}
           refresh={()=>{reset(epoch+1);say("Case reloaded from this session.")}}/>
 
       </>}
