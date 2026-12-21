@@ -1,0 +1,23 @@
+services:
+  kafka:
+    extends:
+      file: ../../infrastructure/docker/automation.yml
+      service: kafka
+    environment:
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,HOST://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,HOST://127.0.0.1:29792
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+    ports: ["127.0.0.1:29792:9094"]
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/9092"]
+      interval: 3s
+      retries: 45
+  redis:
+    extends:
+      file: ../../infrastructure/docker/automation.yml
+      service: redis
+    ports: ["127.0.0.1:29793:6379"]
+volumes:
+  broker:

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Decision, Review, Role } from "./api";
 
 export function idr(value: string | bigint) {
@@ -23,10 +23,11 @@ function FindingCard({finding, item, latest}: {finding:Finding;item:Review;lates
     <p>{summary.replace(/^Possible fee of Rp(\d+)\./,(_,amount)=>"Possible fee of Rp"+idr(amount)+".")}</p>
     <div className="origin">
       <span>{engine?.startsWith("rag/") ? "Local model · "+engine.slice(4) :
+        engine?.startsWith("assistant/") ? "Local assistant · "+engine.slice(10) :
         engine==="clause-nb-v1" ? "Local clause classifier · Arithmetic checked by rules" : "Local rules"}</span>
       {Number.isFinite(relevance) && relevance>=0 && relevance<=1 ?
         <span>Clause relevance · {Math.round(relevance*100)}% (retrieval only)</span> :
-        engine?.startsWith("rag/") && <span>Confidence not scored</span>}
+        (engine?.startsWith("rag/") || engine?.startsWith("assistant/")) && <span>Confidence not scored</span>}
     </div>
     <div className="citations">
       <strong>{evidenceRefs.join(" · ") || "No supporting references"}</strong>
@@ -37,7 +38,8 @@ function FindingCard({finding, item, latest}: {finding:Finding;item:Review;lates
   </article>;
 }
 
-export function CaseReview({ item, role, refresh, investigate, decide }: {
+export function CaseReview({ item, role, refresh, investigate, decide, questions }: {
+  questions?: ReactNode;
   item: Review; role: Role; refresh: () => void;
   investigate: () => void; decide: (decision: Decision) => void;
 }) {
@@ -73,6 +75,7 @@ export function CaseReview({ item, role, refresh, investigate, decide }: {
         {!item.investigations.length && <p>{role==="ANALYST" ? "Check whether the active agreement explains this difference." : "No findings yet. Compare the source rows or ask an analyst to investigate."}</p>}
         {item.investigations.slice().reverse().map(i =>
           <FindingCard key={i.investigationId} finding={i} item={item} latest={i===latest} />)}
+        {questions}
         {role === "ANALYST" && item.state === "OPEN" && <button className="primary" onClick={investigate}>Investigate</button>}
       </div>
       <div>

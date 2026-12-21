@@ -1,0 +1,17 @@
+route:
+  receiver: synthetic-inbox
+  group_by: [alertname, job]
+  group_wait: 5s
+  group_interval: 15s
+  repeat_interval: 4h
+receivers:
+  - name: synthetic-inbox
+    email_configs:
+      - smarthost: mailpit:1025
+        require_tls: false
+        from: alerts@example.invalid
+        to: oncall@example.invalid
+        send_resolved: true
+        headers:
+          Subject: '[{{ .Status }}] {{ .GroupLabels.alertname }}'
+        html: 'Local test {{ .Status }}'

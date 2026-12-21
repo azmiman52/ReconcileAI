@@ -101,8 +101,8 @@ final class Matching {
                 String kind=offset==0?"ORDER":fields.get(5);
                 if (!Set.of("IDR","USD","EUR","GBP","MYR","SGD").contains(currency))
                     throw new Invalid(file,record,"currency","Unsupported currency");
-                if (offset==1 && !Set.of("SALE","PART","REFUND").contains(kind))
-                    throw new Invalid(file,record,"kind","Expected SALE, PART or REFUND");
+                if (offset==1 && !Set.of("SALE","PART","REFUND","CHARGEBACK").contains(kind))
+                    throw new Invalid(file,record,"kind","Expected SALE, PART, REFUND or CHARGEBACK");
                 if (!raw.matches("[0-9]{1,12}([.][0-9]{1,2})?") || !rate.matches("[0-9]{1,8}([.][0-9]{1,6})?"))
                     throw new Invalid(file,record,"amount","Expected decimal amount and IDR conversion rate");
                 var fx=new java.math.BigDecimal(rate);
@@ -112,7 +112,8 @@ final class Matching {
                 try { converted=new java.math.BigDecimal(raw).multiply(fx).longValueExact(); }
                 catch (ArithmeticException e) { throw new Invalid(file,record,"amount","Expected exact whole IDR"); }
                 amount(file,record,Long.toString(converted));
-                rows.add(new Row(file,record,order,settlement,Long.toString(kind.equals("REFUND")?-converted:converted),
+                boolean debit=kind.equals("REFUND") || kind.equals("CHARGEBACK");
+                rows.add(new Row(file,record,order,settlement,Long.toString(debit?-converted:converted),
                     date,file+":"+record,currency,raw,rate,kind));
             } else {
                 String amount = amount(file, record, fields.get(offset + 1));
@@ -197,8 +198,10 @@ final class Matching {
             boolean split=settlements>1 && sources.stream().filter(r->r.settlementId()!=null)
                 .allMatch(r->"PART".equals(r.kind()));
             boolean refund=sources.stream().anyMatch(r->"REFUND".equals(r.kind()));
+            boolean chargeback=sources.stream().anyMatch(r->"CHARGEBACK".equals(r.kind()));
             String classification;
-            if (collision || orders > 1 || (settlements > 1 && !split && !refund)) classification = "AMBIGUOUS";
+            if (collision || orders > 1 || (settlements > 1 && !split && !refund && !chargeback)) classification = "AMBIGUOUS";
+            else if (chargeback) classification = "CHARGEBACK_REVIEW";
             else if (refund) classification = "REFUND_REVIEW";
             else if (orders == 0) classification = "MISSING_ORDER";
             else if (settlements == 0) classification = "MISSING_SETTLEMENT";

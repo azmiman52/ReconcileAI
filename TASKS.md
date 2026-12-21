@@ -1,6 +1,18 @@
 # ReconcileAI delivery tracker
 
-## v2 · Local release candidate
+## v3 · Local verification
+
+| Phase | Local delivery | Outstanding evidence |
+|---|---|---|
+| 11–15 | [Rules and triage](docs/01-product/v3.md), [bounded AI](docs/05-ai/v3.md), [portable OCR](tools/ocr/README.md) and recurring analytics | Native OCR portability, more layouts and independent merchant cases |
+| 16–19 | [Recovery and telemetry](docs/06-devops/v3-platform.md), [Argo CD, web rollback and scaling](docs/06-devops/cluster-proof.md), [API recovery](docs/06-devops/api-rollback.md), [broker retries](tests/resilience/README.md) | Registry permissions, passing security gates and live failover |
+| 20 | [Local test record](docs/07-qa/test-results/v3.md) | Hosted CI and physical-device checks |
+| 21 | [Synthetic walkthrough](docs/09-portfolio/v3-demo.md) | Owner permission before public v3 publication |
+| 22 | [Pilot plan](docs/00-project/pilot-plan.md) | Owner approval before recruiting or collecting feedback |
+
+## v2 · Released
+
+Main revision 50ea994 and public edition ff03570. Foundation, browser and manifest jobs passed. The live demo passed both smoke widths. Prior v2 planning notes below are historical.
 
 | Owner | Verified locally | Remaining check |
 |---|---|---|

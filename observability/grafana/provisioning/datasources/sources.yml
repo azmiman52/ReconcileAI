@@ -8,9 +8,14 @@ datasources:
     isDefault: true
   - name: Traces
     uid: traces
-    type: jaeger
+    type: tempo
     access: proxy
-    url: http://traces:16686
+    url: http://traces:3200
+    jsonData:
+      tracesToLogsV2:
+        datasourceUid: logs
+        tags: [{key: service.name, value: service_name}]
+        filterByTraceID: false
   - name: Logs
     uid: logs
     type: loki

@@ -7,7 +7,17 @@ groups:
         annotations:
           summary: Check API readiness, database and scrape settings
       - alert: ReconciliationServerErrors
-        expr: sum(increase(http_server_requests_seconds_count{outcome="SERVER_ERROR"}[5m])) >= 5
+        expr: sum(increase(http_server_requests_seconds_count{job="reconcile-api",outcome="SERVER_ERROR"}[5m])) >= 5
         for: 30s
         annotations:
           summary: Inspect recent server errors and trace IDs
+      - alert: ReconciliationApiMissing
+        expr: absent(up{job="reconcile-api"})
+        for: 2m
+        annotations:
+          summary: API target missing from service discovery
+      - alert: ReconciliationSlowRequests
+        expr: sum(rate(http_server_requests_seconds_sum{job="reconcile-api"}[5m])) / sum(rate(http_server_requests_seconds_count{job="reconcile-api"}[5m])) > 1
+        for: 5m
+        annotations:
+          summary: Mean API response time has exceeded one second

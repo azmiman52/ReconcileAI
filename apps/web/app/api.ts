@@ -26,6 +26,23 @@ export type Decision = { version: number; action: "APPROVE" | "REJECT"; reason: 
 export type Audit = Page<{ actor: string; action: string; target: string; at: string; detail: string }>;
 export type ImportResult = { importId: string; orderCount: number; settlementCount: number };
 
+export type Analytics = {
+  runId:string; total:number; matched:number; open:number; resolved:number;
+  highPriority:number; highPriorityCaseIds:string[]; chargebacks:number; ruleVersion:number;
+  expectedIdr:string; receivedIdr:string; differenceIdr:string; thresholdIdr:string;
+  byClassification:Record<string,number>;
+};
+export type ReviewRule = {thresholdIdr:string; version:number};
+export type ReportSchedule = {
+  id:string; runId:string; intervalHours:number; nextDue:string; state:"ACTIVE"|"CANCELLED";
+  reportCount:number; lastReport:Analytics|null;
+};
+export type Answer = {
+  status:"SUPPORTED"|"INSUFFICIENT_EVIDENCE"|"UNAVAILABLE";
+  answer:string; evidenceRefs:string[]; engine:string; topic:string;
+};
+export type WorkspaceApi = ReturnType<ReturnType<typeof createApi>["reconciliation"]>;
+
 export class ApiError extends Error {
   constructor(public status: number, validation?: string) {
     const messages: Record<number, string> = {
@@ -82,6 +99,15 @@ export function createApi(client: Keycloak) {
         runs: () => request<Run[]>(runs),
         groups: (runId: string, cursor?: string, q="", open=false) =>
           request<Groups>(run(runId) + "/groups" + query(cursor) + "&" + new URLSearchParams({q,openOnly:String(open)})),
+        analytics: (runId:string) => request<Analytics>(run(runId)+"/analytics"),
+        rule: () => request<ReviewRule>(base+"/review-rule"),
+        saveRule: (rule:ReviewRule) => request<ReviewRule>(base+"/review-rule","PUT",rule),
+        schedules: () => request<ReportSchedule[]>(base+"/report-schedules"),
+        scheduleReport: (body:{runId:string;intervalHours:number;due:string},key:string) =>
+          request<ReportSchedule>(base+"/report-schedules","POST",body,key),
+        cancelReport: (id:string) => request<ReportSchedule>(base+"/report-schedules/"+encodeURIComponent(id)+"/cancel","POST"),
+        ask: (id:string,question:string,version:number,investigationId:string) =>
+          request<Answer>(review(id)+"/questions","POST",{question,version,investigationId}),
         terms: () => request<Terms[]>(base+"/agreements"),
         publish: (value:Terms,key:string) => request<Terms>(base+"/agreements","POST",value,key),
         jobs: () => request<Job[]>(base+"/jobs"),

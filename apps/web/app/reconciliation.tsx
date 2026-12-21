@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, type Audit, type createApi, type Groups, type ImportResult, type Organization, type Review, type Run } from "./api";
+import {CaseQuestions, RunInsights} from "./insights";
+import {ScanPreview} from "./scan-preview";
 import {Icon,Overview} from "./dashboard";
 import { CaseReview, idr } from "./case-review";
 import type { Job, Terms, Notice } from "./api";
@@ -185,6 +187,8 @@ export default function Reconciliation({ org, api, close, expire }: {
           {groups && selected && <>
             <Overview expected={groups.expectedIdr} received={groups.receivedIdr} difference={BigInt(groups.differenceIdr)}
               open={groups.open} matches={groups.matched} total={groups.total}/>
+            <RunInsights key={selected.runId} api={api} role={org.role} runId={selected.runId}
+              perform={perform} revision={groups} />
             <small>Totals and CSV exports include every order in this run.</small>
             <div className="head filters">
               <form className="filters" onSubmit={event=>{
@@ -271,7 +275,8 @@ export default function Reconciliation({ org, api, close, expire }: {
         {org.role === "ANALYST" && <section id="import">
           <h2>Import a pair</h2>
           <p id="fileTypes">Use synthetic CSV, single-sheet XLSX or text PDF containing CSV lines. Up to 10,000 rows and 5 MiB per file.</p>
-          <form className="pair" onChange={() => { setPair(undefined); attempts.current.delete("import"); attempts.current.delete("schedule"); }} onSubmit={event => {
+          <ScanPreview />
+          <form id="pair" className="pair" onChange={() => { setPair(undefined); attempts.current.delete("import"); attempts.current.delete("schedule"); }} onSubmit={event => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
             const schedule=(event.nativeEvent as SubmitEvent).submitter?.getAttribute("value")==="schedule";
@@ -312,6 +317,8 @@ export default function Reconciliation({ org, api, close, expire }: {
           <div role="status">{busy?"Working…":message}</div>
           {error && <p role="alert">{error}</p>}
           <CaseReview key={caseId + "-" + item.version} item={item} role={org.role}
+            questions={item.investigations.length>0 && <CaseQuestions key={item.investigations.at(-1)!.investigationId}
+              item={item} api={api} perform={perform}/>}
             refresh={() => perform(() => reloadCase(caseId))}
             investigate={() => perform(async () => {
               await keyed("investigate:" + caseId + ":" + item.version, key => api.investigate(caseId, item.version, key));
