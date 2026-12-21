@@ -1,13 +1,25 @@
 # ReconcileAI delivery tracker
 
-## v3 · Local verification
+## v3.0.0 · Released
 
-| Phase | Local delivery | Outstanding evidence |
+[PR #2](https://github.com/azmiman52/ReconcileAI/pull/2) merged at `646710c` after all five checks passed. [Tagged source](https://github.com/azmiman52/ReconcileAI/tree/v3.0.0)
+
+| Environment | Verified result |
+|---|---|
+| Local | [Application and AI tests](docs/07-qa/test-results/v3.md), [Argo CD sync, autoscaling and web rollback](docs/06-devops/cluster-proof.md) passed. |
+| GitHub Actions on main | [Application CI](https://github.com/azmiman52/ReconcileAI/actions/runs/50767773128), [integration](https://github.com/azmiman52/ReconcileAI/actions/runs/50767772980) and [platform and security checks](https://github.com/azmiman52/ReconcileAI/actions/runs/50767773197) passed. |
+| Disposable Kubernetes cluster | [Hosted kind rehearsal](https://github.com/azmiman52/ReconcileAI/actions/runs/50768223275) passed installation, sign-in, API checks and Helm configuration rollback using the same images. |
+| GHCR | [Published API, web and AI images](https://github.com/azmiman52/ReconcileAI/actions/runs/50767786407). All three public manifests returned HTTP 200 and matched the release digests. |
+| GitHub Pages | [Public v3 demo](https://azmiman52.github.io/ReconcileAI/) at `e914468` passed Edge checks at 390 and 1280 px for case questions, priority changes, snapshots, approvals and CSV export. |
+
+Only the browser demo is hosted. Production backend deployment and automatic failover remain outside this release.
+
+| Phase | Delivered | Remaining work |
 |---|---|---|
 | 11–15 | [Rules and triage](docs/01-product/v3.md), [bounded AI](docs/05-ai/v3.md), [portable OCR](tools/ocr/README.md) and recurring analytics | Native OCR portability, more layouts and independent merchant cases |
-| 16–19 | [Recovery and telemetry](docs/06-devops/v3-platform.md), [Argo CD, web rollback and scaling](docs/06-devops/cluster-proof.md), [API recovery](docs/06-devops/api-rollback.md), [broker retries](tests/resilience/README.md) | Registry permissions, passing security gates and live failover |
-| 20 | [Local test record](docs/07-qa/test-results/v3.md) | Hosted CI and physical-device checks |
-| 21 | [Synthetic walkthrough](docs/09-portfolio/v3-demo.md) | Owner permission before public v3 publication |
+| 16–19 | [Recovery and telemetry](docs/06-devops/v3-platform.md), [API recovery](docs/06-devops/api-rollback.md), [broker retries](tests/resilience/README.md) and registry publication | Verify Argo CD deployment with published images |
+| 20 | [Local test record](docs/07-qa/test-results/v3.md) and hosted checks above | Test on physical mobile devices |
+| 21 | [Synthetic walkthrough](docs/09-portfolio/v3-demo.md) and public v3 demo | Complete |
 | 22 | [Pilot plan](docs/00-project/pilot-plan.md) | Owner approval before recruiting or collecting feedback |
 
 ## v2 · Released
@@ -21,7 +33,7 @@ Main revision 50ea994 and public edition ff03570. Foundation, browser and manife
 | Platform | [Infrastructure validation](docs/06-devops/v2-platform.md) | Run disposable containers and a separate gated deployment rehearsal |
 | Project lead | [Demo walkthrough](docs/09-portfolio/v2-demo.md) | Owner approval for the v2 public release |
 
-## v1 baseline
+## v1 baseline · Historical record
 
 The lead owns this file. Link evidence before promoting a phase. Separate local results from hosted CI and releases.
 

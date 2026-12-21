@@ -1,18 +1,34 @@
 # ReconcileAI
 
-## Version 3 · Local release candidate
+## Version 3.0.0 · Released
 
-[Public v2 demo](https://azmiman52.github.io/ReconcileAI/) · [Run v3 locally](docs/09-portfolio/v3-demo.md) · [Scope](docs/01-product/v3.md) · [QA](docs/07-qa/test-results/v3.md) · [Platform](docs/06-devops/v3-platform.md)
+[Try the v3 demo](https://azmiman52.github.io/ReconcileAI/) · [Run locally](docs/09-portfolio/v3-demo.md) · [Scope](docs/01-product/v3.md) · [Release checks](TASKS.md) · [Platform](docs/06-devops/v3-platform.md)
 
 A payment can be short because of fees, incomplete installments or reversals. ReconcileAI compares source rows using exact IDR integers, flags discrepancies and leaves the final decision with a reviewer. The local investigation assistant can explain the evidence, suggest a bounded next check and decline unsupported questions.
 
-The v3 workspace adds chargebacks, versioned review priorities, snapshot reports and local OCR with analyst confirmation. Use Windows OCR or the [Tesseract draft tool](tools/ocr/README.md). The public v2 demo runs in the browser with synthetic data and prepared responses. The live models run separately on your machine.
+### Try a chargeback investigation
+
+Open **CB1** in the public demo, select **Investigate** and ask “How much is the difference?” The order was for Rp100,000. A Rp20,000 chargeback left Rp80,000 settled. In **Run insights**, lower the priority threshold to Rp30,000 to see five cases flagged instead of one.
+
+The demo runs entirely in your browser with synthetic records, precomputed fee explanations and rule-based follow-up answers. Reload to reset your changes. It accepts no uploads.
+
+### Run the full application
+
+Follow the [local setup](docs/06-devops/local-setup.md) for authentication, imports, versioned review priorities and persistent report snapshots. For live model inference, [configure the local models](docs/05-ai/offline-rag.md). Analysts can also confirm scanned records using Windows OCR or the [Tesseract draft tool](tools/ocr/README.md).
+
+The [v3.0.0 source](https://github.com/azmiman52/ReconcileAI/tree/v3.0.0) has three public container images. The worker uses the API image. The AI image is optional and requires separate model weights.
+
+```sh
+docker pull ghcr.io/azmiman52/reconcileai/api:v3.0.0
+docker pull ghcr.io/azmiman52/reconcileai/web:v3.0.0
+docker pull ghcr.io/azmiman52/reconcileai/ai:v3.0.0
+```
 
 Local rehearsals cover [Kubernetes scaling and frontend rollback](docs/06-devops/cluster-proof.md), [Kafka and Redis outages](tests/resilience/README.md) and [case question evaluation](docs/05-ai/v3.md).
 
 The v3 API uses Spring Boot 4.0.11 on Java 21 with Jackson 2 compatibility for the existing HTTP and event payloads. The containerized AI service uses Python 3.13. See [the local release checks](docs/07-qa/test-results/v3.md) for image scans and test boundaries.
 
-## Version 2 · Local preview
+## Version 2 · Earlier release
 
 [Try the v2 workflow](docs/09-portfolio/v2-demo.md) · [Extended formats](docs/01-product/v2.md) · [Local LLM](docs/05-ai/offline-rag.md) · [Infrastructure profiles](docs/06-devops/v2-platform.md) · [Verification](docs/07-qa/test-results/v2.md)
 
@@ -45,4 +61,4 @@ Open the HTML file from disk for a simulated review. For the working application
 | Releases | [Changes](CHANGELOG.md), [release notes](docs/08-releases/release-notes/), [rollback plans](docs/08-releases/rollback-plans/) |
 | Portfolio | [Evidence register](docs/09-portfolio/engineering-achievements.md), [benchmarks](docs/09-portfolio/benchmarks.md) |
 
-Only synthetic examples belong here. No payment instructions or real bank data. All services and tests are local unless separately approved.
+Use synthetic examples only. Keep payment instructions and real bank data out of this project. GitHub Pages hosts the demo. The full backend runs locally.
