@@ -65,7 +65,7 @@ jobs:
             docker tag "$repo:$GITHUB_SHA" "$repo:$IMAGE_VERSION"
             docker push "$repo:$IMAGE_VERSION"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-${{ github.sha }}
           path: release.json
