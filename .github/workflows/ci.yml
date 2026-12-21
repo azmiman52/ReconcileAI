@@ -23,7 +23,7 @@ jobs:
       - run: python3 tests/verify-docs.py
       - run: python3 services/ai-service/evaluate.py
       - run: python3 -m unittest discover -s services/ai-service -p 'test_*.py' -v
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
